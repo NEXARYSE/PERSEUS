@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+sealed class BlackOpsIIInstaller {
+    const int TransferCount = 4;
+    internal sealed class InstallProgress {
+        public readonly long ReadyBytes, TotalBytes, NetworkBytes;
+        public readonly int ReadyFiles, TotalFiles;
+        public readonly string Path;
+
+        public InstallProgress(long readyBytes,long totalBytes,long networkBytes,int readyFiles,int totalFiles,string path) {
+            ReadyBytes = readyBytes;
+            TotalBytes = totalBytes;
+            NetworkBytes = networkBytes;
+            ReadyFiles = readyFiles;
+            TotalFiles = totalFiles;
+            Path = path;
+        }
+    }
+    static readonly HttpClient Client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) {
+        Timeout = TimeSpan.FromMinutes(2)
+    };
+    static readonly string[] GameMirrors = {
+        "https://cdn-na.cbservers.dev/",
+        "https://cdn-eu.cbservers.dev/"
+    };
+    static readonly string[] ClientMirrors = {
+        "https://raw.githubusercontent.com/CBServers/updater/main/updater/"
+    };
+    static readonly string[] HashDependencies = {
+        "System.Buffers", "System.IO.Hashing", "System.Memory",
+        "System.Numerics.Vectors", "System.Runtime.CompilerServices.Unsafe"
+    };
+
+    sealed class Entry {
+        public string Path, Hash, Component, Source, Destination;
+        public long Size;
+        public bool ClientFile;
+    }
+
+    internal sealed class InstallComponent {
+        public string Id, Label;
+        public bool Required, Visible, DefaultEnabled;
+        public long Size;
+    }
+
+    static Dictionary<string,object> GameManifest(string game) {
+        return (Dictionary<string,object>)ReadManifest(game == "bo2" ? "BlackOpsII.Game.json" : game + ".game.json");
+    }
+
+    public static InstallComponent[] GetComponents(string game) {
+        var values = (Dictionary<string,object>)GameManifest(game)["components"];
+        return values.Select(entry => {
+            var fields = (Dictionary<string,object>)entry.Value;
+            return new InstallComponent {
+                Id = entry.Key, Label = (string)fields["displayName"], Required = (bool)fields["required"],
+                Visible = (bool)fields["show"], DefaultEnabled = (bool)fields["defaultEnabled"],
+                Size = Convert.ToInt64(fields["totalSize"],CultureInfo.InvariantCulture)
+            };
+        }).OrderBy(component => component.Id == "base" ? 0 :
+            component.Id == "sp" ? 1 : component.Id == "mp" ? 2 : component.Id == "zm" ? 3 : component.Id == "zc" ? 4 : 5).ToArray();
+    }
+
+    public static void EnableEmbeddedHasher() {
+        AppDomain.CurrentDomain.AssemblyResolve += delegate(object sender, ResolveEventArgs args) {
+            string name = new AssemblyName(args.Name).Name;
+            if (!HashDependencies.Contains(name)) return null;
+            using (var resource = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream(name + ".dll"))
+            using (var memory = new MemoryStream()) {
+                resource.CopyTo(memory);
+                return Assembly.Load(memory.ToArray());
+            }
+        };
+    }
+
+    static object ReadManifest(string resource) {
+        using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream(resource))
+        using (var reader = new StreamReader(stream))
+            return new JavaScriptSerializer().DeserializeObject(reader.ReadToEnd());
+    }
+
+    static IEnumerable<Entry> ReadEntries(string game,string[] clients) {
+        var data = GameManifest(game);
+        foreach (object[] row in (object[])data["files"]) {
+            var file = ParseEntry(row,(string)row[3],false);
+            file.Source = game + "_game_files/";
+            file.Destination = file.Path;
+            yield return file;
+        }
+        foreach (string client in clients) {
+            var resource = client == "t6" ? "BlackOpsII.Client.json" : client + ".client.json";
+            foreach (var entry in ((object[])ReadManifest(resource)).OfType<object[]>()) {
+                if (client == "alt-launchers" && (string)entry[0] != "plutonium.exe" &&
+                    !(game == "mw3" && (string)entry[0] == "alterware-launcher.exe")) continue;
+                var file = ParseEntry(entry,"client",true);
+                file.Source = client == "iw7-mod" ? "iw7-mod/data/" : client + "/";
+                bool appData = (entry.Length > 3 && Equals(entry[3],"appdata")) ||
+                    (client == "boiii" && file.Path.StartsWith("data/",StringComparison.Ordinal)) ||
+                    (client == "iw7-mod" && !file.Path.Equals("iw7-mod.exe",StringComparison.OrdinalIgnoreCase));
+                file.Destination = appData
+                    ? ".perseus-clients/" + client + "/" + file.Path : file.Path;
+                yield return file;
+            }
+        }
+    }
+    static Entry ParseEntry(object[] row,string component,bool clientFile) {
+        string path = (string)row[0], hash = (string)row[2];
+        long size = Convert.ToInt64(row[1],CultureInfo.InvariantCulture);
+        if (size < 0 || !Regex.IsMatch(hash,clientFile ? "^[0-9A-F]{40}$" : "^[0-9A-F]{16}$") ||
+            path.Split('/').Any(part => part.Length == 0 || part == "." || part == ".." ||
+                part.EndsWith(".") || part.EndsWith(" ") || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+            throw new InvalidDataException("Invalid file in the Black Ops II manifest.");
+        return new Entry { Path = path, Size = size, Hash = hash, Component = component, ClientFile = clientFile };
+    }
+
+    public static bool IsInstalled(string root,string component) {
+        return File.Exists(Path.Combine(root,".perseus-" + component));
+    }
+
+    public static long GetSize(string game,string[] clients,string[] components) {
+        return SelectedFiles(game,clients,components).Sum(file => file.Size);
+    }
+
+    static IEnumerable<Entry> SelectedFiles(string game,string[] clients,string[] components) {
+        var selected = new HashSet<string>(components);
+        selected.UnionWith(GetComponents(game).Where(component => component.Required ||
+            (!component.Visible && component.DefaultEnabled)).Select(component => component.Id));
+        return ReadEntries(game,clients).Where(file => file.ClientFile || selected.Contains(file.Component))
+            .GroupBy(file => file.Destination,StringComparer.OrdinalIgnoreCase).Select(group => group.Last());
+    }
+
+    public static Task Install(string root,string game,string[] clients,string[] components,IProgress<InstallProgress> progress,CancellationToken token,bool clientsOnly = false) {
+        return Task.Run(() => InstallFiles(root,SelectedFiles(game,clients,components)
+            .Where(file => !clientsOnly || file.ClientFile).ToArray(),progress,token,clientsOnly),token);
+    }
+
+    static async Task InstallFiles(string root,Entry[] files,IProgress<InstallProgress> progress,CancellationToken token,bool clientsOnly) {
+        foreach (string mirror in GameMirrors.Concat(ClientMirrors))
+            ServicePointManager.FindServicePoint(new Uri(mirror)).ConnectionLimit = TransferCount;
+        long total = files.Sum(file => file.Size), ready = 0, received = 0;
+        int completed = 0, next = -1;
+        var gate = new object();
+        var counted = new long[files.Length];
+        var updateClock = System.Diagnostics.Stopwatch.StartNew();
+        Action<int,long,int,bool> report = (index,offset,networkBytes,finished) => {
+            lock (gate) {
+                ready += offset - counted[index];
+                counted[index] = offset;
+                received += networkBytes;
+                if (finished) completed++;
+                if (progress == null || (completed != files.Length && updateClock.ElapsedMilliseconds < 100)) return;
+                updateClock.Restart();
+                progress.Report(new InstallProgress(ready,total,received,completed,files.Length,files[index].Path));
+            }
+        };
+        EnsureSafeDirectory(root);
+        using (var installLock = new FileStream(SafePath(root,clientsOnly ? ".perseus-client.lock" : ".perseus-install.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
+        using (var stop = CancellationTokenSource.CreateLinkedTokenSource(token)) {
+            var workers = new Task[Math.Min(TransferCount,files.Length)];
+            for (int worker = 0; worker < workers.Length; worker++) {
+                workers[worker] = Task.Run(async delegate {
+                    try {
+                        int index;
+                        while ((index = Interlocked.Increment(ref next)) < files.Length) {
+                            stop.Token.ThrowIfCancellationRequested();
+                            int slot = index;
+                            var file = files[slot];
+                            string path = SafePath(root,file.Destination);
+                            if (!Matches(path,file,stop.Token)) {
+                                if (clientsOnly && File.Exists(path)) {
+                                    string backup = SafePath(root,file.Destination + ".perseus-original");
+                                    if (!File.Exists(backup)) File.Copy(path,backup);
+                                }
+                                await Download(file,path,(offset,count) => report(slot,offset,count,false),stop.Token).ConfigureAwait(false);
+                            }
+                            report(slot,file.Size,0,true);
+                        }
+                    } catch {
+                        stop.Cancel();
+                        throw;
+                    }
+                });
+            }
+            await Task.WhenAll(workers).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            foreach (var component in files.Select(file => file.Component).Distinct())
+                using (File.Create(SafePath(root,".perseus-" + component))) {}
+        }
+    }
+
+    static void EnsureSafeDirectory(string path) {
+        var parent = Path.GetDirectoryName(path);
+        if (!String.IsNullOrEmpty(parent)) EnsureSafeDirectory(parent);
+        if (!Directory.Exists(path)) Directory.CreateDirectory(path);
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("The install folder contains a redirected directory.");
+    }
+
+    static string SafePath(string root,string relative) {
+        string path = Path.Combine(root,relative.Replace('/',Path.DirectorySeparatorChar));
+        EnsureSafeDirectory(Path.GetDirectoryName(path));
+        RejectLink(path);
+        RejectLink(path + ".part");
+        return path;
+    }
+
+    static void RejectLink(string path) {
+        try {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("The install folder contains a redirected file.");
+        } catch (FileNotFoundException) {}
+    }
+
+    static bool Matches(string path,Entry file,CancellationToken token = default(CancellationToken)) {
+        token.ThrowIfCancellationRequested();
+        if (!File.Exists(path) || new FileInfo(path).Length != file.Size) return false;
+        using (var stream = File.OpenRead(path)) {
+            byte[] digest;
+            if (file.ClientFile) {
+                using (var sha = SHA1.Create()) digest = sha.ComputeHash(stream);
+            } else {
+                var algorithm = Type.GetType("System.IO.Hashing.XxHash3, System.IO.Hashing",true);
+                var hasher = Activator.CreateInstance(algorithm);
+                var append = algorithm.GetMethod("Append",new[] { typeof(byte[]) });
+                var buffer = new byte[1048576];
+                int count;
+                while ((count = stream.Read(buffer,0,buffer.Length)) > 0) {
+                    token.ThrowIfCancellationRequested();
+                    var block = buffer;
+                    if (count != buffer.Length) {
+                        block = new byte[count];
+                        Buffer.BlockCopy(buffer,0,block,0,count);
+                    }
+                    append.Invoke(hasher,new object[] {block});
+                }
+                digest = (byte[])algorithm.GetMethod("GetCurrentHash",Type.EmptyTypes).Invoke(hasher,null);
+                Array.Reverse(digest);
+            }
+            return String.Equals(BitConverter.ToString(digest).Replace("-",""),file.Hash,StringComparison.Ordinal);
+        }
+    }
+
+    static async Task Download(Entry file,string path,Action<long,int> progress,CancellationToken token) {
+        string part = path + ".part";
+        Exception lastError = null;
+        foreach (var mirror in file.ClientFile ? ClientMirrors : GameMirrors) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                token.ThrowIfCancellationRequested();
+                try {
+                    long offset = File.Exists(part) ? new FileInfo(part).Length : 0;
+                    if (offset > file.Size) { File.Delete(part); offset = 0; }
+                    progress(offset,0);
+                    if (file.Size == 0 && !File.Exists(part)) { using (File.Create(part)) {} }
+                    if (offset < file.Size) {
+                        string encodedPath = String.Join("/",file.Path.Split('/').Select(Uri.EscapeDataString));
+                        using (var request = new HttpRequestMessage(HttpMethod.Get,mirror + file.Source + encodedPath + "?" + file.Hash))
+                        using (var idle = CancellationTokenSource.CreateLinkedTokenSource(token)) {
+                            idle.CancelAfter(TimeSpan.FromSeconds(45));
+                            if (offset > 0) request.Headers.Range = new RangeHeaderValue(offset,null);
+                            using (var response = await Client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,idle.Token).ConfigureAwait(false))
+                            using (idle.Token.Register(response.Dispose)) {
+                                response.EnsureSuccessStatusCode();
+                                if (response.StatusCode == HttpStatusCode.OK) offset = 0;
+                                else if (response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange == null ||
+                                    response.Content.Headers.ContentRange.From != offset || response.Content.Headers.ContentRange.Length != file.Size)
+                                    throw new IOException("The server returned an unexpected file range.");
+                                progress(offset,0);
+                                using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                                using (var output = new FileStream(part,offset > 0 ? FileMode.Append : FileMode.Create,
+                                    FileAccess.Write,FileShare.None,131072,true)) {
+                                    var buffer = new byte[131072];
+                                    int count;
+                                    while ((count = await input.ReadAsync(buffer,0,buffer.Length,idle.Token).ConfigureAwait(false)) > 0) {
+                                        idle.CancelAfter(TimeSpan.FromSeconds(45));
+                                        if (offset + count > file.Size) throw new IOException("The file is larger than its manifest entry.");
+                                        await output.WriteAsync(buffer,0,count,token).ConfigureAwait(false);
+                                        offset += count;
+                                        progress(offset,count);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (new FileInfo(part).Length != file.Size) throw new IOException("The transfer ended early.");
+                    if (!Matches(part,file,token)) {
+                        File.Delete(part);
+                        throw new IOException("The file failed its integrity check.");
+                    }
+                    token.ThrowIfCancellationRequested();
+                    if (File.Exists(path)) File.Replace(part,path,null);
+                    else File.Move(part,path);
+                    return;
+                } catch (Exception ex) {
+                    token.ThrowIfCancellationRequested();
+                    lastError = ex;
+                }
+            }
+        }
+        throw new IOException("Could not install " + file.Path,lastError);
+    }
+
+    internal static void DeployClientRuntime(string runtime,string target) {
+        if (!Directory.Exists(runtime)) return;
+        foreach (var source in Directory.EnumerateFiles(runtime,"*",SearchOption.AllDirectories)) {
+            string path = SafePath(target,source.Substring(runtime.Length + 1));
+            if (File.Exists(path)) {
+                using (var sha = SHA256.Create())
+                using (var original = File.OpenRead(path))
+                using (var requested = File.OpenRead(source)) {
+                    if (sha.ComputeHash(original).SequenceEqual(sha.ComputeHash(requested))) continue;
+                }
+                if (!File.Exists(path + ".perseus-original")) File.Copy(path,path + ".perseus-original");
+            }
+            File.Copy(source,path,true);
+        }
+    }
+
+    internal static void VerifySample(string fixture) {
+        var file = ReadEntries("bo2",new[] {"t6"}).Single(entry => entry.Path == "localization.txt");
+        if (!Matches(fixture,file)) throw new InvalidDataException("Black Ops II checksum verification failed.");
+        string output = fixture + ".verified";
+        File.WriteAllBytes(output + ".part",File.ReadAllBytes(fixture).Take(100).ToArray());
+        Download(file,output,delegate(long bytes,int count) {},CancellationToken.None).GetAwaiter().GetResult();
+        if (!Matches(output,file) || File.Exists(output + ".part")) throw new InvalidDataException("Resume verification failed.");
+        string parallel = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fixture)),"parallel-" + Guid.NewGuid().ToString("N"));
+        var files = new[] {"first.txt","second.txt"}.Select(destination => new Entry {
+            Path = file.Path, Source = file.Source, Destination = destination, Hash = file.Hash,
+            Size = file.Size, Component = file.Component
+        }).ToArray();
+        InstallFiles(parallel,files,null,CancellationToken.None,false).GetAwaiter().GetResult();
+        if (files.Any(entry => !Matches(Path.Combine(parallel,entry.Destination),entry)) || !IsInstalled(parallel,"base"))
+            throw new InvalidDataException("Parallel transfer verification failed.");
+    }
+}
