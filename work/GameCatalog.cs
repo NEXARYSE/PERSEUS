@@ -73,6 +73,8 @@ partial class Launcher {
         new CatalogGame("bo3","Black Ops III","BlackOps3.exe|BlackOps3.exe|BlackOps3.exe","boiii","boiii.exe|boiii.exe|boiii.exe"),
         new CatalogGame("iw","Infinite Warfare","iw7_ship.exe|iw7_ship.exe|iw7_ship.exe","iw7-mod",
             "iw7-mod.exe|iw7-mod.exe|iw7-mod.exe","sp|base|base",defaultArguments:"-noupdate"),
+        new CatalogGame("mwr","Modern Warfare Remastered","h1_sp64_ship.exe|h1_mp64_ship.exe","h1-mod",
+            "h1-mod.exe|h1-mod.exe","sp|base","-singleplayer|-multiplayer","-noupdate"),
         new CatalogGame("ww2","World War II","s2_sp64_ship.exe|s2_mp64_ship.exe|s2_mp64_ship.exe",
             "s2x","s2x.exe|s2x.exe|s2x.exe","sp|mp|mp","-singleplayer|-multiplayer|-zombies +zombiesMode 1","-noupdate"),
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
@@ -120,6 +122,7 @@ partial class Launcher {
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
         if (game.WorldWarII && !File.Exists(Path.Combine(folder,"s2x.exe"))) return false;
+        if (game.Id == "mwr" && !File.Exists(Path.Combine(folder,"h1-mod.exe"))) return false;
         string component = game.RequiredComponents.Length > mode ? game.RequiredComponents[mode]
             : game.Id == "bo3" ? new[] {"sp","mp","zm"}[mode]
             : game.Id == "bo2" && mode == 0 ? "sp" : "base";
@@ -194,7 +197,8 @@ partial class Launcher {
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CallofDuty4MW");
                 BlackOpsIIInstaller.DeployClientRuntime(runtime,appData);
             }
-            if (selected == "boiii.exe" || selected == "iw7-mod.exe" || (game.WorldWarII && selected == "s2x.exe")) {
+            if (selected == "boiii.exe" || selected == "iw7-mod.exe" || selected == "h1-mod.exe" ||
+                (game.WorldWarII && selected == "s2x.exe")) {
                 string runtime = Path.Combine(folder,".perseus-clients",game.Clients[0]);
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     selected == "iw7-mod.exe" ? Path.Combine("auroramod","iw7-mod") : game.Clients[0]);
@@ -940,6 +944,7 @@ partial class Launcher {
             case "ghosts": return "Play the Ghosts campaign or join multiplayer through IW6x.";
             case "aw": return "Use exoskeleton abilities in the campaign, multiplayer, Survival, and Exo Zombies through S1x.";
             case "bo3": return "Play the Black Ops III campaign, multiplayer, and Zombies with the BOIII community client.";
+            case "mwr": return "Play the remastered Modern Warfare campaign and Multiplayer with H1-Mod.";
             case "ww2": return "Play the World War II campaign, Multiplayer, and Zombies with S2x.";
             case "hmw": return "Play community multiplayer on the Modern Warfare Remastered engine with HorizonMW.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";

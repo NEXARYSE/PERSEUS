@@ -114,9 +114,10 @@ sealed class BlackOpsIIInstaller {
                 if (client == "alt-launchers" && (string)entry[0] != "plutonium.exe" &&
                     !(game == "mw3" && (string)entry[0] == "alterware-launcher.exe")) continue;
                 var file = ParseEntry(entry,"client",true);
-                file.Source = client == "iw7-mod" ? "iw7-mod/data/" : client + "/";
+                file.Source = client == "iw7-mod" || client == "h1-mod" ? client + "/data/" : client + "/";
                 bool appData = (entry.Length > 3 && Equals(entry[3],"appdata")) ||
                     ((client == "boiii" || client == "s2x") && file.Path.StartsWith("data/",StringComparison.Ordinal)) ||
+                    (client == "h1-mod" && file.Path.StartsWith("cdata/",StringComparison.Ordinal)) ||
                     (client == "iw7-mod" && !file.Path.Equals("iw7-mod.exe",StringComparison.OrdinalIgnoreCase));
                 file.Destination = appData
                     ? ".perseus-clients/" + client + "/" + file.Path : file.Path;

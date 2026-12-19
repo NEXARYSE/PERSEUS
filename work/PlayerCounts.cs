@@ -13,7 +13,7 @@ partial class Launcher {
     static readonly Dictionary<string,string> PublicGameIds = new Dictionary<string,string> {
         {"cod1","cod1"}, {"coduo","coduo"}, {"cod2","cod2x"}, {"cod4","cod4x"}, {"waw","t4"}, {"mw2","iw4x"},
         {"bo1","t5"}, {"mw3","iw5"}, {"bo2","t6"}, {"ghosts","iw6x"}, {"aw","s1x"},
-        {"bo3","boiii"}, {"iw","iw7-mod"}, {"ww2","s2x"}, {"bo4","bo4"}, {"hmw","hmw-mod"}
+        {"bo3","boiii"}, {"iw","iw7-mod"}, {"mwr","h1-mod"}, {"ww2","s2x"}, {"bo4","bo4"}, {"hmw","hmw-mod"}
     };
     Dictionary<string,long> ServerCounts = new Dictionary<string,long>();
     Dictionary<string,long> LauncherCounts = new Dictionary<string,long>();
