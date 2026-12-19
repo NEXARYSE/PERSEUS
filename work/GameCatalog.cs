@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using System.Web.Script.Serialization;
@@ -83,8 +84,10 @@ partial class Launcher {
     static readonly string[] CatalogModeDetails = { "Play the campaign","Play online with others","Play Zombies","Play Survival" };
     int FeaturedGame;
     CancellationTokenSource CatalogDownload;
+    CancellationTokenSource CatalogTransfer;
+    TaskCompletionSource<bool> CatalogResume;
     Panel CatalogDownloadBar;
-    Button CatalogDownloadCancel;
+    Button CatalogDownloadCancel, CatalogDownloadPause;
     Label CatalogDownloadStatus, CatalogDownloadPercent;
     DownloadMeter CatalogDownloadMeter;
     string CatalogDownloadId;
@@ -559,32 +562,59 @@ partial class Launcher {
         CatalogDownloadStatus.Text = game.Title;
         CatalogDownloadCancel.Text = T("Cancel");
         CatalogDownloadCancel.Enabled = true;
+        CatalogDownloadPause.Text = T("Pause");
+        CatalogDownloadPause.Enabled = true;
+        CatalogDownloadPause.Show();
         CatalogDownloadMeter.Fraction = 0;
         CatalogDownloadMeter.Invalidate();
         CatalogDownloadPercent.Text = "0%";
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        long previousBytes = 0, previousSample = 0;
-        double speed = 0;
-        var progress = new Progress<BlackOpsIIInstaller.InstallProgress>(value => {
-            if (IsDisposed || CatalogDownload != cancel) return;
-            double fraction = value.TotalBytes == 0 ? 0 : (double)value.ReadyBytes / value.TotalBytes;
-            long now = clock.ElapsedMilliseconds;
-            if (now - previousSample >= 750) {
-                double instantaneous = (value.NetworkBytes - previousBytes) * 1000d / (now - previousSample);
-                speed = speed == 0 ? instantaneous : .7 * speed + .3 * instantaneous;
-                previousSample = now;
-                previousBytes = value.NetworkBytes;
-            }
-            CatalogDownloadMeter.Fraction = fraction;
-            CatalogDownloadMeter.Invalidate();
-            CatalogDownloadPercent.Text = fraction > 0 && fraction < .0001 ? "<0.01%"
-                : fraction.ToString(fraction < .01 ? "P2" : "P1",InterfaceCulture);
-            CatalogDownloadStatus.Text = String.Format(InterfaceCulture,"{0}  ·  {1:N0}/{2:N0}  ·  {3} / {4}  ·  {5}/s  ·  {6}",
-                game.Title,value.ReadyFiles,value.TotalFiles,TransferSize(value.ReadyBytes),TransferSize(value.TotalBytes),
-                TransferSize(speed),value.Path);
-        });
         try {
-            await BlackOpsIIInstaller.Install(destination,game.Id,game.Clients,components,progress,cancel.Token,clientsOnly);
+            while (true) {
+                cancel.Token.ThrowIfCancellationRequested();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                long previousBytes = 0, previousSample = 0;
+                double speed = 0;
+                using (var transfer = CancellationTokenSource.CreateLinkedTokenSource(cancel.Token)) {
+                    CatalogTransfer = transfer;
+                    var progress = new Progress<BlackOpsIIInstaller.InstallProgress>(value => {
+                        if (IsDisposed || CatalogTransfer != transfer || CatalogResume != null) return;
+                        double fraction = value.TotalBytes == 0 ? 0 : (double)value.ReadyBytes / value.TotalBytes;
+                        long now = clock.ElapsedMilliseconds;
+                        if (now - previousSample >= 750) {
+                            double instantaneous = (value.NetworkBytes - previousBytes) * 1000d / (now - previousSample);
+                            speed = speed == 0 ? instantaneous : .7 * speed + .3 * instantaneous;
+                            previousSample = now;
+                            previousBytes = value.NetworkBytes;
+                        }
+                        CatalogDownloadMeter.Fraction = fraction;
+                        CatalogDownloadMeter.Invalidate();
+                        CatalogDownloadPercent.Text = fraction > 0 && fraction < .0001 ? "<0.01%"
+                            : fraction.ToString(fraction < .01 ? "P2" : "P1",InterfaceCulture);
+                        CatalogDownloadStatus.Text = String.Format(InterfaceCulture,"{0}  ·  {1:N0}/{2:N0}  ·  {3} / {4}  ·  {5}/s  ·  {6}",
+                            game.Title,value.ReadyFiles,value.TotalFiles,TransferSize(value.ReadyBytes),TransferSize(value.TotalBytes),
+                            TransferSize(speed),value.Path);
+                    });
+                    try {
+                        await BlackOpsIIInstaller.Install(destination,game.Id,game.Clients,components,progress,transfer.Token,clientsOnly);
+                        break;
+                    } catch (OperationCanceledException) {
+                        if (cancel.IsCancellationRequested || CatalogResume == null) throw;
+                    } finally {
+                        CatalogTransfer = null;
+                    }
+                }
+                if (!IsDisposed) {
+                    CatalogDownloadStatus.Text = game.Title + "  ·  " + T("Installation paused");
+                    CatalogDownloadPause.Text = T("Resume");
+                    CatalogDownloadPause.Enabled = true;
+                }
+                await CatalogResume.Task;
+                CatalogResume = null;
+                if (!IsDisposed) {
+                    CatalogDownloadPause.Text = T("Pause");
+                    CatalogDownloadPause.Enabled = true;
+                }
+            }
             if (!IsDisposed) {
                 StoreGamePlacement(game,destination,null);
                 CatalogDownloadMeter.Fraction = 1;
@@ -593,7 +623,7 @@ partial class Launcher {
                 CatalogDownloadStatus.Text = game.Title + "  ·  " + T("Installation complete");
             }
         } catch (OperationCanceledException) {
-            if (!IsDisposed) CatalogDownloadStatus.Text = game.Title + "  ·  " + T("Installation paused");
+            if (!IsDisposed) CatalogDownloadStatus.Text = game.Title + "  ·  " + T("Installation cancelled");
         } catch (Exception ex) {
             if (!IsDisposed) {
                 CatalogDownloadStatus.Text = game.Title + "  ·  " + T("Installation failed");
@@ -601,14 +631,23 @@ partial class Launcher {
             }
         } finally {
             CatalogDownload = null;
+            CatalogResume = null;
             CatalogDownloadId = null;
             cancel.Dispose();
             if (!IsDisposed) {
                 CatalogDownloadCancel.Text = T("Close");
                 CatalogDownloadCancel.Enabled = true;
+                CatalogDownloadPause.Hide();
                 ShowPage();
             }
         }
+    }
+
+    void CancelCatalogDownload() {
+        CatalogDownloadCancel.Enabled = false;
+        CatalogDownloadPause.Enabled = false;
+        CatalogDownload.Cancel();
+        if (CatalogResume != null) CatalogResume.TrySetResult(false);
     }
 
     string TransferSize(double bytes) {
@@ -627,20 +666,31 @@ partial class Launcher {
             CatalogDownloadPercent = Copy("",10,Accent,true);
             CatalogDownloadCancel = Action("Cancel",delegate {
                 if (CatalogDownload == null) { CatalogDownloadBar.Hide(); Fit(); }
-                else { CatalogDownloadCancel.Enabled = false; CatalogDownload.Cancel(); }
+                else CancelCatalogDownload();
+            });
+            CatalogDownloadPause = Action("Pause",delegate {
+                CatalogDownloadPause.Enabled = false;
+                if (CatalogResume != null) CatalogResume.TrySetResult(true);
+                else if (CatalogTransfer != null) {
+                    CatalogResume = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    CatalogDownloadStatus.Text = T("Pausing download…");
+                    CatalogTransfer.Cancel();
+                }
             });
             CatalogDownloadCancel.AutoSize = false;
-            CatalogDownloadBar.Controls.AddRange(new Control[] {CatalogDownloadStatus,CatalogDownloadMeter,CatalogDownloadPercent,CatalogDownloadCancel});
+            CatalogDownloadPause.AutoSize = false;
+            CatalogDownloadBar.Controls.AddRange(new Control[] {CatalogDownloadStatus,CatalogDownloadMeter,CatalogDownloadPercent,CatalogDownloadPause,CatalogDownloadCancel});
             CatalogDownloadBar.Resize += delegate {
                 int width = CatalogDownloadBar.ClientSize.Width;
                 CatalogDownloadCancel.SetBounds(width-105,12,90,37);
-                CatalogDownloadPercent.Location = new Point(width-176,20);
+                CatalogDownloadPause.SetBounds(width-203,12,90,37);
+                CatalogDownloadPercent.Location = new Point(width-274,20);
                 int meterWidth = Math.Max(65,Math.Min(285,width/5));
-                CatalogDownloadMeter.SetBounds(width-184-meterWidth,26,meterWidth,7);
-                CatalogDownloadStatus.SetBounds(23,20,Math.Max(40,width-meterWidth-224),25);
+                CatalogDownloadMeter.SetBounds(width-282-meterWidth,26,meterWidth,7);
+                CatalogDownloadStatus.SetBounds(23,20,Math.Max(40,width-meterWidth-322),25);
             };
             Controls.Add(CatalogDownloadBar);
-            FormClosing += delegate { if (CatalogDownload != null) CatalogDownload.Cancel(); };
+            FormClosing += delegate { if (CatalogDownload != null) CancelCatalogDownload(); };
         }
         CatalogDownloadBar.Show();
         CatalogDownloadBar.SendToBack();

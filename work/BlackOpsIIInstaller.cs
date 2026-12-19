@@ -15,6 +15,7 @@ using System.Web.Script.Serialization;
 
 sealed class BlackOpsIIInstaller {
     const int TransferCount = 4;
+    const long RangeChunkSize = 16 * 1024 * 1024;
     internal sealed class InstallProgress {
         public readonly long ReadyBytes, TotalBytes, NetworkBytes;
         public readonly int ReadyFiles, TotalFiles;
@@ -269,21 +270,28 @@ sealed class BlackOpsIIInstaller {
                     }
                     progress(offset,0);
                     if (file.Size == 0 && !File.Exists(part)) { using (File.Create(part)) {} }
-                    if (offset < file.Size) {
+                    while (offset < file.Size) {
                         string encodedPath = String.Join("/",file.Path.Split('/').Select(Uri.EscapeDataString));
                         using (var request = new HttpRequestMessage(HttpMethod.Get,mirror + file.Source + encodedPath + "?" + file.Hash))
                         using (var idle = CancellationTokenSource.CreateLinkedTokenSource(token)) {
                             idle.CancelAfter(TimeSpan.FromSeconds(45));
-                            if (offset > 0) request.Headers.Range = new RangeHeaderValue(offset,null);
+                            if (offset > 0 || (!file.ClientFile && file.Size > RangeChunkSize))
+                                request.Headers.Range = new RangeHeaderValue(offset,offset + Math.Min(RangeChunkSize,file.Size - offset) - 1);
                             using (var response = await Client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,idle.Token).ConfigureAwait(false))
                             using (idle.Token.Register(response.Dispose)) {
                                 response.EnsureSuccessStatusCode();
+                                long end = file.Size;
                                 if (response.StatusCode == HttpStatusCode.OK) offset = 0;
-                                else if (response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange == null ||
-                                    response.Content.Headers.ContentRange.From != offset || response.Content.Headers.ContentRange.Length != file.Size)
-                                    throw new IOException("The server returned an unexpected file range.");
+                                else {
+                                    var range = response.Content.Headers.ContentRange;
+                                    if (response.StatusCode != HttpStatusCode.PartialContent || range == null ||
+                                        range.From != offset || !range.To.HasValue || range.To.Value < offset ||
+                                        range.To.Value >= file.Size || range.Length != file.Size)
+                                        throw new IOException("The server returned an unexpected file range.");
+                                    end = range.To.Value + 1;
+                                }
                                 var length = response.Content.Headers.ContentLength;
-                                if (length.HasValue && length.Value != file.Size - offset)
+                                if (length.HasValue && length.Value != end - offset)
                                     throw new IOException("The download source returned a different file size than the manifest.");
                                 progress(offset,0);
                                 using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
@@ -293,12 +301,13 @@ sealed class BlackOpsIIInstaller {
                                     int count;
                                     while ((count = await input.ReadAsync(buffer,0,buffer.Length,idle.Token).ConfigureAwait(false)) > 0) {
                                         idle.CancelAfter(TimeSpan.FromSeconds(45));
-                                        if (offset + count > file.Size) throw new IOException("The file is larger than its manifest entry.");
+                                        if (count > end - offset) throw new IOException("The server sent more data than its declared file range.");
                                         await output.WriteAsync(buffer,0,count,token).ConfigureAwait(false);
                                         offset += count;
                                         progress(offset,count);
                                     }
                                 }
+                                if (offset != end) throw new IOException("The transfer ended early. Downloaded bytes were saved for retry.");
                             }
                         }
                     }
@@ -313,7 +322,9 @@ sealed class BlackOpsIIInstaller {
                     return;
                 } catch (Exception ex) {
                     token.ThrowIfCancellationRequested();
-                    lastError = ex;
+                    lastError = new IOException(new Uri(mirror).Host + ": " +
+                        (ex is OperationCanceledException || ex is ObjectDisposedException
+                            ? "The transfer timed out." : ex.Message),ex);
                 }
             }
         }
