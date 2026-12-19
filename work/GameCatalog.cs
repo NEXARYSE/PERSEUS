@@ -37,7 +37,7 @@ partial class Launcher {
         public bool ColdWar { get { return Id == "cw"; } }
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && !Horizon; } }
+        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && !Horizon && !WorldWarII; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
@@ -133,13 +133,13 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.Horizon ? "Setup" : game.DirectDownload ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.Horizon ? "Setup" : game.DirectDownload || game.WorldWarII ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = ready || game.DirectDownload || game.Horizon;
+        button.Enabled = ready || game.DirectDownload || game.Horizon || game.WorldWarII;
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -334,7 +334,8 @@ partial class Launcher {
             var existing = CatalogChoice(dialog,"I already have the game installed","Select the folder where the game is installed.",66,true,options);
             options.Add(existing);
             bool canDownload = game.DirectDownload && !Offline && CatalogDownload == null;
-            var download = CatalogChoice(dialog,"Download the game",!game.DirectDownload ? "A direct download source is unavailable."
+            var download = CatalogChoice(dialog,"Download the game",game.WorldWarII ? "Required WWII files are missing from the mirrors. Use Steam below."
+                : !game.DirectDownload ? "A direct download source is unavailable."
                 : Offline ? "Unavailable in offline mode." : CatalogDownload != null ? "An installation is already running."
                 : "Download and install through PERSEUS.",142,canDownload,options);
             options.Add(download);
@@ -956,8 +957,8 @@ partial class Launcher {
             string detail = entry.ColdWar ? GameLinkDescription() : CatalogReady(entry) ? CatalogFolder(entry)
                 : T(entry.DirectDownload ? "Select an existing installation or download the game."
                     : "Select the folder where the game is installed.");
-            var action = Action(entry.DirectDownload ? "Setup" : "Link installed game",
-                delegate { ShowCatalogSetup(entry); },entry.DirectDownload);
+            var action = Action(entry.DirectDownload || entry.WorldWarII ? "Setup" : "Link installed game",
+                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII);
             var description = SettingRow(setup,entry.Title,detail,action);
             if (entry.ColdWar) GameLinkText = description;
         }

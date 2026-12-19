@@ -120,12 +120,13 @@ partial class Launcher {
         }
     }
 
-    static async Task DownloadLauncherUpdate(Uri url,GitHubAsset asset,string stage) {
+    static async Task DownloadLauncherUpdate(Uri url,GitHubAsset asset,string stage,IProgress<long> progress) {
         if (asset.size <= 0 || asset.size > 128 * 1024 * 1024 || !ValidUpdateDigest(asset.digest))
             throw new InvalidDataException("The update is missing a valid size or SHA-256 checksum.");
         using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }))
         using (var output = new FileStream(stage,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,true)) {
             long received = 0;
+            long lastReported = 0;
             int redirects = 0;
             var buffer = new byte[65536];
             while (received < asset.size) {
@@ -160,6 +161,10 @@ partial class Launcher {
                                 if (count > end - received) throw new InvalidDataException("The update exceeded its published range.");
                                 await output.WriteAsync(buffer,0,count,timeout.Token).ConfigureAwait(false);
                                 received += count;
+                                if (received == asset.size || received - lastReported >= 65536) {
+                                    if (progress != null) progress.Report(received);
+                                    lastReported = received;
+                                }
                             }
                             if (received != end) throw new InvalidDataException("The update download ended early.");
                         }
@@ -208,6 +213,7 @@ partial class Launcher {
         checkingForUpdates = true;
         string stage = null;
         bool handedOff = false;
+        bool downloading = false;
         try {
             string json;
             using (var request = new HttpRequestMessage(HttpMethod.Get,
@@ -238,7 +244,23 @@ partial class Launcher {
             }
             string target = Application.ExecutablePath;
             stage = Path.Combine(Path.GetDirectoryName(target),".perseus-update-" + Guid.NewGuid().ToString("N") + ".tmp");
-            await DownloadLauncherUpdate(download,asset,stage);
+            using (var progressWindow = CatalogDialog("PERSEUS update",480,166)) {
+                progressWindow.ControlBox = false;
+                var status = new Label { Text = "Downloading PERSEUS " + latest, AutoSize = false,
+                    ForeColor = Ink, Location = new System.Drawing.Point(24,62), Width = 430, Height = 25 };
+                var meter = new ProgressBar { Minimum = 0, Maximum = 100, Location = new System.Drawing.Point(25,97),
+                    Width = 430, Height = 24 };
+                progressWindow.Controls.AddRange(new Control[] {status,meter});
+                var progress = new Progress<long>(received => {
+                    if (progressWindow.IsDisposed) return;
+                    meter.Value = (int)(100 * received / asset.size);
+                    status.Text = received == asset.size ? "Verifying update…" :
+                        "Downloading PERSEUS " + latest + "   ·   " + TransferSize(received) + " / " + TransferSize(asset.size);
+                });
+                downloading = true;
+                progressWindow.Show(this);
+                await DownloadLauncherUpdate(download,asset,stage,progress);
+            }
             if (IsDisposed || CatalogDownload != null || Offline) return;
             if (MessageBox.Show(this,String.Format("PERSEUS {0} is ready. Restart to install the update?",latest),
                 Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information) != DialogResult.Yes) return;
@@ -251,7 +273,8 @@ partial class Launcher {
             handedOff = true;
             Close();
         } catch (Exception ex) {
-            if (manual && !IsDisposed) Error(T("Could not check GitHub for updates."),ex);
+            if ((manual || downloading) && !IsDisposed) Error(downloading ? "Could not download the PERSEUS update." :
+                T("Could not check GitHub for updates."),ex);
         } finally {
             if (!handedOff && stage != null) {
                 try { File.Delete(stage); } catch (IOException) {} catch (UnauthorizedAccessException) {}
