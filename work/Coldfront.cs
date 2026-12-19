@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.0";
+    public const string Version = "1.0.2";
 }
 
 public class LauncherData {
@@ -164,11 +164,13 @@ partial class Launcher : Form {
                 var libraryGrid = probe.Pages.Controls.OfType<Panel>().Single(panel => panel.Controls.OfType<WallpaperPanel>().Any());
                 var covers = libraryGrid.Controls.OfType<WallpaperPanel>().ToArray();
                 if (!covers.Select(cover => (string)cover.Tag).SequenceEqual(new[] {
-                    "cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","bo4","mw2019","cw"
+                    "cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","bo4","hmw","mw2019","cw"
                 }) || covers[0].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     covers[8].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
-                    covers[14].Controls.OfType<Button>().First().Enabled ||
                     covers[15].Controls.OfType<Button>().First().Enabled ||
+                    covers[16].Controls.OfType<Button>().First().Enabled ||
+                    !covers[14].Controls.OfType<Button>().First().Enabled ||
+                    covers[14].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     LauncherCatalog.Single(game => game.Id == "waw").Executables.Length != 3 ||
                     LauncherCatalog.Single(game => game.Id == "mw2").Executables.Length != 2 ||
                     BlackOpsIIInstaller.GetSize("bo2",new[] {"t6"},new[] {"sp","dlc"}) <= BlackOpsIIInstaller.GetSize("bo2",new[] {"t6"},new string[0]))

@@ -34,7 +34,8 @@ partial class Launcher {
             DefaultArguments = defaultArguments;
         }
         public bool ColdWar { get { return Id == "cw"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019"; } }
+        public bool Horizon { get { return Id == "hmw"; } }
+        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && !Horizon; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
@@ -71,6 +72,7 @@ partial class Launcher {
         new CatalogGame("iw","Infinite Warfare","iw7_ship.exe|iw7_ship.exe|iw7_ship.exe","iw7-mod",
             "iw7-mod.exe|iw7-mod.exe|iw7-mod.exe","sp|base|base",defaultArguments:"-noupdate"),
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
+        new CatalogGame("hmw","HorizonMW","hmw-mod.exe"),
         new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
         new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe")
     };
@@ -109,6 +111,7 @@ partial class Launcher {
     bool CatalogModeReady(CatalogGame game,int mode) {
         if (game.ColdWar) return LinkedGame;
         string folder = CatalogFolder(game);
+        if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
         string component = game.RequiredComponents.Length > mode ? game.RequiredComponents[mode]
             : game.Id == "bo3" ? new[] {"sp","mp","zm"}[mode]
             : game.Id == "bo2" && mode == 0 ? "sp" : "base";
@@ -122,13 +125,13 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.DirectDownload ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.Horizon ? "Setup" : game.DirectDownload ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = ready || game.DirectDownload;
+        button.Enabled = ready || game.DirectDownload || game.Horizon;
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -286,6 +289,37 @@ partial class Launcher {
     }
 
     void ShowCatalogSetup(CatalogGame game) {
+        if (game.Horizon) {
+            using (var setup = CatalogDialog("Setup HorizonMW",540,235)) {
+                var instructions = new Label {
+                    Text = "Install Modern Warfare Remastered Multiplayer on Steam and set it up with the official HorizonMW launcher. Then select the game folder here.",
+                    ForeColor = Ink, Location = new Point(24,78), Size = new Size(490,65)
+                };
+                var guide = Action("Installation guide",delegate {
+                    OpenTarget("https://docs.horizonmw.org/how-to-install-horizonmw/");
+                });
+                guide.Location = new Point(24,175);
+                guide.Enabled = !Offline;
+                setup.Controls.AddRange(new Control[] { instructions,guide });
+                CatalogDialogButtons(setup,"Browse");
+                if (setup.ShowDialog(this) != DialogResult.OK) return;
+            }
+            using (var picker = new FolderBrowserDialog {
+                Description = "Select the Modern Warfare Remastered folder with HorizonMW installed.",
+                ShowNewFolderButton = false, SelectedPath = CatalogFolder(game)
+            }) {
+                if (picker.ShowDialog(this) != DialogResult.OK) return;
+                string folder = picker.SelectedPath;
+                if (!File.Exists(Path.Combine(folder,"h1_mp64_ship.exe")) ||
+                    !File.Exists(Path.Combine(folder,game.Executables[0]))) {
+                    Error("Select a folder containing h1_mp64_ship.exe and hmw-mod.exe.",null);
+                    return;
+                }
+                StoreGamePlacement(game,folder,null);
+                ShowPage();
+            }
+            return;
+        }
         bool downloadSelected;
         using (var dialog = CatalogDialog(T("Setup") + " " + game.Title,520,292)) {
             var options = new List<RadioButton>();
@@ -828,6 +862,7 @@ partial class Launcher {
             case "ghosts": return "Play the Ghosts campaign or join multiplayer through IW6x.";
             case "aw": return "Use exoskeleton abilities in the campaign, multiplayer, Survival, and Exo Zombies through S1x.";
             case "bo3": return "Play the Black Ops III campaign, multiplayer, and Zombies with the BOIII community client.";
+            case "hmw": return "Play community multiplayer on the Modern Warfare Remastered engine with HorizonMW.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Play the reimagined Modern Warfare campaign, multiplayer, and Special Ops from your linked installation.";

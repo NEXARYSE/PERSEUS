@@ -37,6 +37,9 @@ sealed class BlackOpsIIInstaller {
         "https://cdn-eu.cbservers.dev/"
     };
     static readonly string[] ClientMirrors = {
+        "https://cdn-na.cbservers.dev/updater/",
+        "https://cdn-eu.cbservers.dev/updater/",
+        "https://media.githubusercontent.com/media/CBServers/updater/main/updater/",
         "https://raw.githubusercontent.com/CBServers/updater/main/updater/"
     };
     static readonly string[] HashDependencies = {
@@ -260,7 +263,10 @@ sealed class BlackOpsIIInstaller {
                 token.ThrowIfCancellationRequested();
                 try {
                     long offset = File.Exists(part) ? new FileInfo(part).Length : 0;
-                    if (offset > file.Size) { File.Delete(part); offset = 0; }
+                    if (offset > file.Size || (offset > 0 && offset < 1024 && offset < file.Size && IsLfsPointer(part))) {
+                        File.Delete(part);
+                        offset = 0;
+                    }
                     progress(offset,0);
                     if (file.Size == 0 && !File.Exists(part)) { using (File.Create(part)) {} }
                     if (offset < file.Size) {
@@ -276,6 +282,9 @@ sealed class BlackOpsIIInstaller {
                                 else if (response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange == null ||
                                     response.Content.Headers.ContentRange.From != offset || response.Content.Headers.ContentRange.Length != file.Size)
                                     throw new IOException("The server returned an unexpected file range.");
+                                var length = response.Content.Headers.ContentLength;
+                                if (length.HasValue && length.Value != file.Size - offset)
+                                    throw new IOException("The download source returned a different file size than the manifest.");
                                 progress(offset,0);
                                 using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
                                 using (var output = new FileStream(part,offset > 0 ? FileMode.Append : FileMode.Create,
@@ -308,7 +317,17 @@ sealed class BlackOpsIIInstaller {
                 }
             }
         }
-        throw new IOException("Could not install " + file.Path,lastError);
+        throw new IOException("Could not install " + file.Path + ". " + (lastError == null ? "" : lastError.Message),lastError);
+    }
+
+    static bool IsLfsPointer(string path) {
+        const string signature = "version https://git-lfs.github.com/spec/v1";
+        using (var stream = File.OpenRead(path)) {
+            for (int i = 0; i < signature.Length; i++)
+                if (stream.ReadByte() != signature[i]) return false;
+            int newline = stream.ReadByte();
+            return newline == '\n' || (newline == '\r' && stream.ReadByte() == '\n');
+        }
     }
 
     internal static void DeployClientRuntime(string runtime,string target) {
