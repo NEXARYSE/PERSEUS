@@ -35,6 +35,7 @@ partial class Launcher {
         }
         public bool ColdWar { get { return Id == "cw"; } }
         public bool Horizon { get { return Id == "hmw"; } }
+        public bool WorldWarII { get { return Id == "ww2"; } }
         public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && !Horizon; } }
         public Bitmap Cover {
             get {
@@ -71,6 +72,8 @@ partial class Launcher {
         new CatalogGame("bo3","Black Ops III","BlackOps3.exe|BlackOps3.exe|BlackOps3.exe","boiii","boiii.exe|boiii.exe|boiii.exe"),
         new CatalogGame("iw","Infinite Warfare","iw7_ship.exe|iw7_ship.exe|iw7_ship.exe","iw7-mod",
             "iw7-mod.exe|iw7-mod.exe|iw7-mod.exe","sp|base|base",defaultArguments:"-noupdate"),
+        new CatalogGame("ww2","World War II","s2_sp64_ship.exe|s2_mp64_ship.exe|s2_mp64_ship.exe",
+            "s2x","s2x.exe|s2x.exe|s2x.exe","sp|mp|mp","-singleplayer|-multiplayer|-zombies +zombiesMode 1","-noupdate"),
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe"),
         new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
@@ -112,6 +115,7 @@ partial class Launcher {
         if (game.ColdWar) return LinkedGame;
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
+        if (game.WorldWarII && !File.Exists(Path.Combine(folder,"s2x.exe"))) return false;
         string component = game.RequiredComponents.Length > mode ? game.RequiredComponents[mode]
             : game.Id == "bo3" ? new[] {"sp","mp","zm"}[mode]
             : game.Id == "bo2" && mode == 0 ? "sp" : "base";
@@ -186,10 +190,10 @@ partial class Launcher {
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CallofDuty4MW");
                 BlackOpsIIInstaller.DeployClientRuntime(runtime,appData);
             }
-            if (selected == "boiii.exe" || selected == "iw7-mod.exe") {
+            if (selected == "boiii.exe" || selected == "iw7-mod.exe" || (game.WorldWarII && selected == "s2x.exe")) {
                 string runtime = Path.Combine(folder,".perseus-clients",game.Clients[0]);
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    selected == "boiii.exe" ? "boiii" : Path.Combine("auroramod","iw7-mod"));
+                    selected == "iw7-mod.exe" ? Path.Combine("auroramod","iw7-mod") : game.Clients[0]);
                 BlackOpsIIInstaller.DeployClientRuntime(runtime,appData);
             }
             string args = selected == "alterware-launcher.exe" ? (game.Id == "mw2" ? "iw4x-sp" : "iw5-mod")
@@ -290,7 +294,7 @@ partial class Launcher {
 
     void ShowCatalogSetup(CatalogGame game) {
         if (game.Horizon) {
-            using (var setup = CatalogDialog("Setup HorizonMW",540,235)) {
+            using (var setup = CatalogDialog("Setup " + game.Title,540,235)) {
                 var instructions = new Label {
                     Text = "Install Modern Warfare Remastered Multiplayer on Steam and set it up with the official HorizonMW launcher. Then select the game folder here.",
                     ForeColor = Ink, Location = new Point(24,78), Size = new Size(490,65)
@@ -862,6 +866,7 @@ partial class Launcher {
             case "ghosts": return "Play the Ghosts campaign or join multiplayer through IW6x.";
             case "aw": return "Use exoskeleton abilities in the campaign, multiplayer, Survival, and Exo Zombies through S1x.";
             case "bo3": return "Play the Black Ops III campaign, multiplayer, and Zombies with the BOIII community client.";
+            case "ww2": return "Play the World War II campaign, Multiplayer, and Zombies with S2x.";
             case "hmw": return "Play community multiplayer on the Modern Warfare Remastered engine with HorizonMW.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";

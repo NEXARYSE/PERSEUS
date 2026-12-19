@@ -110,7 +110,7 @@ sealed class BlackOpsIIInstaller {
                 var file = ParseEntry(entry,"client",true);
                 file.Source = client == "iw7-mod" ? "iw7-mod/data/" : client + "/";
                 bool appData = (entry.Length > 3 && Equals(entry[3],"appdata")) ||
-                    (client == "boiii" && file.Path.StartsWith("data/",StringComparison.Ordinal)) ||
+                    ((client == "boiii" || client == "s2x") && file.Path.StartsWith("data/",StringComparison.Ordinal)) ||
                     (client == "iw7-mod" && !file.Path.Equals("iw7-mod.exe",StringComparison.OrdinalIgnoreCase));
                 file.Destination = appData
                     ? ".perseus-clients/" + client + "/" + file.Path : file.Path;
