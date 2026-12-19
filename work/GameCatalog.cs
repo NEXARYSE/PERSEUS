@@ -86,6 +86,7 @@ partial class Launcher {
     CancellationTokenSource CatalogDownload;
     CancellationTokenSource CatalogTransfer;
     TaskCompletionSource<bool> CatalogResume;
+    Action CatalogRetry;
     Panel CatalogDownloadBar;
     Button CatalogDownloadCancel, CatalogDownloadPause;
     Label CatalogDownloadStatus, CatalogDownloadPercent;
@@ -328,7 +329,7 @@ partial class Launcher {
             return;
         }
         bool downloadSelected;
-        using (var dialog = CatalogDialog(T("Setup") + " " + game.Title,520,292)) {
+        using (var dialog = CatalogDialog(T("Setup") + " " + game.Title,520,game.WorldWarII ? 330 : 292)) {
             var options = new List<RadioButton>();
             var existing = CatalogChoice(dialog,"I already have the game installed","Select the folder where the game is installed.",66,true,options);
             options.Add(existing);
@@ -337,14 +338,25 @@ partial class Launcher {
                 : Offline ? "Unavailable in offline mode." : CatalogDownload != null ? "An installation is already running."
                 : "Download and install through PERSEUS.",142,canDownload,options);
             options.Add(download);
+            if (game.WorldWarII) {
+                var steam = Action("Install via Steam",delegate {
+                    try { OpenTarget("steam://install/476620"); }
+                    catch (Exception ex) { Error("Could not open the WWII Multiplayer install in Steam.",ex); }
+                });
+                steam.Location = new Point(26,270);
+                steam.Enabled = !Offline;
+                dialog.Controls.Add(steam);
+            }
             existing.Checked = true;
             CatalogDialogButtons(dialog,"Continue");
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             downloadSelected = download.Checked;
         }
         if (downloadSelected) { ShowCatalogInstallOptions(game); return; }
+        var steamWwii = game.WorldWarII ? ReadSteamInstallation("476620","s2_mp64_ship.exe") : null;
         using (var picker = new FolderBrowserDialog { Description = T("Select the folder where the game is installed."),
-            ShowNewFolderButton = false, SelectedPath = game.ColdWar ? (FindSteamInstall() ?? "") : CatalogFolder(game) }) {
+            ShowNewFolderButton = false, SelectedPath = game.ColdWar ? (FindSteamInstall() ?? "")
+                : (steamWwii == null ? null : steamWwii.Folder) ?? CatalogFolder(game) }) {
             if (picker.ShowDialog(this) != DialogResult.OK) return;
             string folder = picker.SelectedPath;
             if (!game.Executables.Any(executable => File.Exists(Path.Combine(folder,executable)))) {
@@ -557,6 +569,7 @@ partial class Launcher {
         if (CatalogDownload != null || Offline) return;
         var cancel = new CancellationTokenSource();
         CatalogDownload = cancel;
+        CatalogRetry = null;
         CatalogDownloadId = game.Id;
         ShowDownloadBar();
         CatalogDownloadStatus.Text = game.Title;
@@ -627,6 +640,7 @@ partial class Launcher {
         } catch (Exception ex) {
             if (!IsDisposed) {
                 CatalogDownloadStatus.Text = game.Title + "  ·  " + T("Installation failed");
+                CatalogRetry = delegate { StartCatalogDownload(game,destination,components,clientsOnly); };
                 Error("Installation failed",ex);
             }
         } finally {
@@ -637,7 +651,12 @@ partial class Launcher {
             if (!IsDisposed) {
                 CatalogDownloadCancel.Text = T("Close");
                 CatalogDownloadCancel.Enabled = true;
-                CatalogDownloadPause.Hide();
+                if (CatalogRetry == null) CatalogDownloadPause.Hide();
+                else {
+                    CatalogDownloadPause.Text = T("Retry");
+                    CatalogDownloadPause.Enabled = true;
+                    CatalogDownloadPause.Show();
+                }
                 ShowPage();
             }
         }
@@ -665,10 +684,14 @@ partial class Launcher {
             CatalogDownloadStatus.AutoEllipsis = true;
             CatalogDownloadPercent = Copy("",10,Accent,true);
             CatalogDownloadCancel = Action("Cancel",delegate {
-                if (CatalogDownload == null) { CatalogDownloadBar.Hide(); Fit(); }
+                if (CatalogDownload == null) { CatalogRetry = null; CatalogDownloadBar.Hide(); Fit(); }
                 else CancelCatalogDownload();
             });
             CatalogDownloadPause = Action("Pause",delegate {
+                if (CatalogRetry != null) {
+                    CatalogRetry();
+                    return;
+                }
                 CatalogDownloadPause.Enabled = false;
                 if (CatalogResume != null) CatalogResume.TrySetResult(true);
                 else if (CatalogTransfer != null) {

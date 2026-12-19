@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.4";
+    public const string Version = "1.0.5";
 }
 
 public class LauncherData {
@@ -121,6 +121,10 @@ partial class Launcher : Form {
     [STAThread] static void Main(string[] args) {
         // This single-file .NET Framework build defaults to legacy HTTPS protocols.
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        if (args.Length == 5 && args[0] == "--apply-update") {
+            Environment.Exit(ApplyDownloadedUpdate(args[1],args[2],args[3],args[4]));
+            return;
+        }
         BlackOpsIIInstaller.EnableEmbeddedHasher();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);

@@ -15,7 +15,10 @@ using System.Web.Script.Serialization;
 
 sealed class BlackOpsIIInstaller {
     const int TransferCount = 4;
-    const long RangeChunkSize = 16 * 1024 * 1024;
+    const long RangeChunkSize = 8 * 1024 * 1024;
+    const string WorldWarIIFallback = "https://github.com/NEXARYSE/PERSEUS/releases/download/wwii-mp-file-d99af4b9/common_mp.ff";
+    const string WorldWarIIFallbackSha256 = "7F1053AAB40CA5E2FF31715D2F86B0B4BD6D9E37BB99D2D5D9DF8CCC56B2B869";
+    static readonly TimeSpan TransferIdleTimeout = TimeSpan.FromSeconds(90);
     internal sealed class InstallProgress {
         public readonly long ReadyBytes, TotalBytes, NetworkBytes;
         public readonly int ReadyFiles, TotalFiles;
@@ -35,7 +38,9 @@ sealed class BlackOpsIIInstaller {
     };
     static readonly string[] GameMirrors = {
         "https://cdn-na.cbservers.dev/",
-        "https://cdn-eu.cbservers.dev/"
+        "https://cdn-eu.cbservers.dev/",
+        "https://cdn-na.cbservers.xyz/",
+        "https://cdn-weu.cbservers.xyz/"
     };
     static readonly string[] ClientMirrors = {
         "https://cdn-na.cbservers.dev/updater/",
@@ -146,8 +151,62 @@ sealed class BlackOpsIIInstaller {
     }
 
     public static Task Install(string root,string game,string[] clients,string[] components,IProgress<InstallProgress> progress,CancellationToken token,bool clientsOnly = false) {
-        return Task.Run(() => InstallFiles(root,SelectedFiles(game,clients,components)
-            .Where(file => !clientsOnly || file.ClientFile).ToArray(),progress,token,clientsOnly),token);
+        return Task.Run(async () => {
+            var files = SelectedFiles(game,clients,components).Where(file => !clientsOnly || file.ClientFile).ToArray();
+            if (game == "ww2" && !clientsOnly) {
+                var multiplayer = files.FirstOrDefault(file => !file.ClientFile && file.Path == "common_mp.ff");
+                if (multiplayer != null && !Matches(Path.Combine(root,multiplayer.Destination),multiplayer,token))
+                    await CheckWorldWarIIMultiplayerSource(multiplayer,token).ConfigureAwait(false);
+            }
+            await InstallFiles(root,files,progress,token,clientsOnly).ConfigureAwait(false);
+        },token);
+    }
+
+    static async Task CheckWorldWarIIMultiplayerSource(Entry file,CancellationToken token) {
+        var checks = DownloadSources(file).Select(async source => {
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
+            using (var request = new HttpRequestMessage(HttpMethod.Head,source)) {
+                timeout.CancelAfter(TimeSpan.FromSeconds(8));
+                try {
+                    using (var response = await SendDownloadRequest(request,timeout.Token).ConfigureAwait(false))
+                        return response.StatusCode == HttpStatusCode.NotFound;
+                } catch (OperationCanceledException) {
+                    token.ThrowIfCancellationRequested();
+                    return false;
+                } catch (HttpRequestException) {
+                    return false;
+                }
+            }
+        });
+        if ((await Task.WhenAll(checks).ConfigureAwait(false)).All(missing => missing))
+            throw new IOException("The download provider is missing the required WWII Multiplayer and Zombies file common_mp.ff. " +
+                "Retry after the provider restores it, or install WWII Multiplayer through Steam and link that folder in PERSEUS.");
+    }
+
+    static IEnumerable<string> DownloadSources(Entry file) {
+        string encoded = String.Join("/",file.Path.Split('/').Select(Uri.EscapeDataString));
+        foreach (var mirror in file.ClientFile ? ClientMirrors : GameMirrors)
+            yield return mirror + file.Source + encoded + "?" + file.Hash;
+        if (!file.ClientFile && file.Source == "ww2_game_files/" && file.Path == "common_mp.ff" &&
+            file.Size == 815974520 && file.Hash == "D99AF4B9007140EF")
+            yield return WorldWarIIFallback;
+    }
+
+    static async Task<HttpResponseMessage> SendDownloadRequest(HttpRequestMessage request,CancellationToken token) {
+        var response = await Client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
+        if (request.RequestUri.AbsoluteUri != WorldWarIIFallback ||
+            (int)response.StatusCode < 300 || (int)response.StatusCode >= 400) return response;
+        using (response) {
+            var location = response.Headers.Location;
+            if (location == null || !location.IsAbsoluteUri || location.Scheme != Uri.UriSchemeHttps ||
+                !location.IsDefaultPort || location.UserInfo.Length != 0 ||
+                location.Host != "release-assets.githubusercontent.com")
+                throw new HttpRequestException("GitHub returned an unexpected file download address.");
+            using (var redirected = new HttpRequestMessage(request.Method,location)) {
+                redirected.Headers.Range = request.Headers.Range;
+                return await Client.SendAsync(redirected,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
+            }
+        }
     }
 
     static async Task InstallFiles(string root,Entry[] files,IProgress<InstallProgress> progress,CancellationToken token,bool clientsOnly) {
@@ -259,7 +318,7 @@ sealed class BlackOpsIIInstaller {
     static async Task Download(Entry file,string path,Action<long,int> progress,CancellationToken token) {
         string part = path + ".part";
         Exception lastError = null;
-        foreach (var mirror in file.ClientFile ? ClientMirrors : GameMirrors) {
+        foreach (var source in DownloadSources(file)) {
             for (int attempt = 0; attempt < 2; attempt++) {
                 token.ThrowIfCancellationRequested();
                 try {
@@ -271,13 +330,12 @@ sealed class BlackOpsIIInstaller {
                     progress(offset,0);
                     if (file.Size == 0 && !File.Exists(part)) { using (File.Create(part)) {} }
                     while (offset < file.Size) {
-                        string encodedPath = String.Join("/",file.Path.Split('/').Select(Uri.EscapeDataString));
-                        using (var request = new HttpRequestMessage(HttpMethod.Get,mirror + file.Source + encodedPath + "?" + file.Hash))
+                        using (var request = new HttpRequestMessage(HttpMethod.Get,source))
                         using (var idle = CancellationTokenSource.CreateLinkedTokenSource(token)) {
-                            idle.CancelAfter(TimeSpan.FromSeconds(45));
+                            idle.CancelAfter(TransferIdleTimeout);
                             if (offset > 0 || (!file.ClientFile && file.Size > RangeChunkSize))
                                 request.Headers.Range = new RangeHeaderValue(offset,offset + Math.Min(RangeChunkSize,file.Size - offset) - 1);
-                            using (var response = await Client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,idle.Token).ConfigureAwait(false))
+                            using (var response = await SendDownloadRequest(request,idle.Token).ConfigureAwait(false))
                             using (idle.Token.Register(response.Dispose)) {
                                 response.EnsureSuccessStatusCode();
                                 long end = file.Size;
@@ -300,7 +358,7 @@ sealed class BlackOpsIIInstaller {
                                     var buffer = new byte[131072];
                                     int count;
                                     while ((count = await input.ReadAsync(buffer,0,buffer.Length,idle.Token).ConfigureAwait(false)) > 0) {
-                                        idle.CancelAfter(TimeSpan.FromSeconds(45));
+                                        idle.CancelAfter(TransferIdleTimeout);
                                         if (count > end - offset) throw new IOException("The server sent more data than its declared file range.");
                                         await output.WriteAsync(buffer,0,count,token).ConfigureAwait(false);
                                         offset += count;
@@ -312,7 +370,7 @@ sealed class BlackOpsIIInstaller {
                         }
                     }
                     if (new FileInfo(part).Length != file.Size) throw new IOException("The transfer ended early.");
-                    if (!Matches(part,file,token)) {
+                    if (!Matches(part,file,token) || (source == WorldWarIIFallback && !MatchesWorldWarIIFallback(part))) {
                         File.Delete(part);
                         throw new IOException("The file failed its integrity check.");
                     }
@@ -322,13 +380,19 @@ sealed class BlackOpsIIInstaller {
                     return;
                 } catch (Exception ex) {
                     token.ThrowIfCancellationRequested();
-                    lastError = new IOException(new Uri(mirror).Host + ": " +
+                    lastError = new IOException(new Uri(source).Host + ": " +
                         (ex is OperationCanceledException || ex is ObjectDisposedException
                             ? "The transfer timed out." : ex.Message),ex);
                 }
             }
         }
         throw new IOException("Could not install " + file.Path + ". " + (lastError == null ? "" : lastError.Message),lastError);
+    }
+
+    static bool MatchesWorldWarIIFallback(string path) {
+        using (var stream = File.OpenRead(path))
+        using (var sha = SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","") == WorldWarIIFallbackSha256;
     }
 
     static bool IsLfsPointer(string path) {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -86,16 +87,115 @@ partial class Launcher {
     sealed class GitHubAsset {
         public string name { get; set; }
         public string state { get; set; }
+        public long size { get; set; }
+        public string digest { get; set; }
     }
 
     static Uri ReadReleaseDownload(string json,out Version version) {
+        GitHubAsset asset;
+        return ReadReleaseDownload(json,out version,out asset);
+    }
+
+    static Uri ReadReleaseDownload(string json,out Version version,out GitHubAsset asset) {
         var release = new JavaScriptSerializer().Deserialize<GitHubRelease>(json);
         if (release == null || release.draft || release.prerelease ||
             !System.Text.RegularExpressions.Regex.IsMatch(release.tag_name ?? "",@"^v?[0-9]+[.][0-9]+[.][0-9]+$") ||
             !Version.TryParse(release.tag_name.TrimStart('v'),out version) ||
-            release.assets == null || !release.assets.Any(asset => asset != null && asset.name == "PERSEUS.exe" && asset.state == "uploaded"))
+            release.assets == null || !release.assets.Any(entry => entry != null && entry.name == "PERSEUS.exe" && entry.state == "uploaded"))
             throw new InvalidDataException("The latest release has no published PERSEUS executable.");
+        asset = release.assets.First(entry => entry != null && entry.name == "PERSEUS.exe" && entry.state == "uploaded");
         return new Uri("https://github.com/" + ReleaseRepository + "/releases/download/" + release.tag_name + "/PERSEUS.exe");
+    }
+
+    static bool ValidUpdateDigest(string digest) {
+        return System.Text.RegularExpressions.Regex.IsMatch(digest ?? "",@"\Asha256:[a-fA-F0-9]{64}\z");
+    }
+
+    static bool UpdateHashMatches(string path,string digest) {
+        if (!ValidUpdateDigest(digest)) return false;
+        using (var algorithm = SHA256.Create())
+        using (var stream = File.OpenRead(path)) {
+            var actual = BitConverter.ToString(algorithm.ComputeHash(stream)).Replace("-","");
+            return String.Equals(actual,digest.Substring(7),StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    static async Task DownloadLauncherUpdate(Uri url,GitHubAsset asset,string stage) {
+        if (asset.size <= 0 || asset.size > 128 * 1024 * 1024 || !ValidUpdateDigest(asset.digest))
+            throw new InvalidDataException("The update is missing a valid size or SHA-256 checksum.");
+        using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }))
+        using (var output = new FileStream(stage,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,true)) {
+            long received = 0;
+            int redirects = 0;
+            var buffer = new byte[65536];
+            while (received < asset.size) {
+                if (url.Scheme != "https" || url.UserInfo.Length != 0 || !url.IsDefaultPort ||
+                    !new[] {"github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"}.Contains(url.Host))
+                    throw new InvalidDataException("GitHub returned an unexpected update download location.");
+                using (var request = new HttpRequestMessage(HttpMethod.Get,url))
+                using (var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(90))) {
+                    request.Headers.Range = new RangeHeaderValue(received,received + Math.Min(4L * 1024 * 1024,asset.size - received) - 1);
+                    using (var response = await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token).ConfigureAwait(false))
+                    using (timeout.Token.Register(response.Dispose)) {
+                        int status = (int)response.StatusCode;
+                        if (status >= 300 && status < 400 && response.Headers.Location != null) {
+                            if (++redirects > 4) throw new IOException("Too many redirects while downloading the update.");
+                            url = new Uri(url,response.Headers.Location);
+                            continue;
+                        }
+                        response.EnsureSuccessStatusCode();
+                        long end = asset.size;
+                        if (response.StatusCode == HttpStatusCode.PartialContent) {
+                            var range = response.Content.Headers.ContentRange;
+                            if (range == null || range.From != received || !range.To.HasValue || range.To.Value < received ||
+                                range.To.Value >= asset.size || range.Length != asset.size)
+                                throw new InvalidDataException("GitHub returned an unexpected update range.");
+                            end = range.To.Value + 1;
+                        } else if (response.StatusCode != HttpStatusCode.OK || received != 0) {
+                            throw new InvalidDataException("GitHub did not resume the update download.");
+                        }
+                        using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false)) {
+                            int count;
+                            while ((count = await input.ReadAsync(buffer,0,buffer.Length,timeout.Token).ConfigureAwait(false)) > 0) {
+                                if (count > end - received) throw new InvalidDataException("The update exceeded its published range.");
+                                await output.WriteAsync(buffer,0,count,timeout.Token).ConfigureAwait(false);
+                                received += count;
+                            }
+                            if (received != end) throw new InvalidDataException("The update download ended early.");
+                        }
+                    }
+                }
+            }
+        }
+        if (!UpdateHashMatches(stage,asset.digest)) throw new InvalidDataException("The update failed its SHA-256 check.");
+    }
+
+    static int ApplyDownloadedUpdate(string pid,string target,string stage,string digest) {
+        try {
+            int processId;
+            if (!Int32.TryParse(pid,out processId) || processId <= 0 ||
+                !Path.IsPathRooted(target) || !Path.IsPathRooted(stage) ||
+                !String.Equals(Path.GetDirectoryName(target),Path.GetDirectoryName(stage),StringComparison.OrdinalIgnoreCase) ||
+                !Path.GetFileName(stage).StartsWith(".perseus-update-",StringComparison.Ordinal) ||
+                !File.Exists(target) || !UpdateHashMatches(stage,digest)) return 2;
+            Process previous;
+            try { previous = Process.GetProcessById(processId); }
+            catch (ArgumentException) { previous = null; }
+            using (previous) {
+                if (previous != null && !previous.WaitForExit(30000)) return 3;
+            }
+            string backup = stage + ".previous";
+            File.Replace(stage,target,backup);
+            try { using (Process.Start(new ProcessStartInfo(target) { WorkingDirectory = Path.GetDirectoryName(target) })) {} }
+            catch {
+                File.Replace(backup,target,null);
+                throw;
+            }
+            return 0;
+        } catch (Exception ex) {
+            MessageBox.Show("PERSEUS could not apply the update. " + ex.Message,"PERSEUS",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            return 1;
+        }
     }
 
     bool checkingForUpdates;
@@ -106,6 +206,8 @@ partial class Launcher {
         }
         if (checkingForUpdates) return;
         checkingForUpdates = true;
+        string stage = null;
+        bool handedOff = false;
         try {
             string json;
             using (var request = new HttpRequestMessage(HttpMethod.Get,
@@ -124,17 +226,38 @@ partial class Launcher {
             }
             if (IsDisposed) return;
             Version latest;
-            var download = ReadReleaseDownload(json,out latest);
+            GitHubAsset asset;
+            var download = ReadReleaseDownload(json,out latest,out asset);
             if (latest <= new Version(LauncherBuild.Version)) {
                 if (manual) MessageBox.Show(this,T("PERSEUS is up to date."),Text);
                 return;
             }
-            if (MessageBox.Show(this,String.Format(T("PERSEUS {0} is available. Open the official download?"),latest),
-                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information) == DialogResult.Yes)
-                OpenTarget(download.AbsoluteUri);
+            if (CatalogDownload != null) {
+                if (manual) MessageBox.Show(this,"Finish or cancel the current game installation before updating PERSEUS.",Text);
+                return;
+            }
+            string target = Application.ExecutablePath;
+            stage = Path.Combine(Path.GetDirectoryName(target),".perseus-update-" + Guid.NewGuid().ToString("N") + ".tmp");
+            await DownloadLauncherUpdate(download,asset,stage);
+            if (IsDisposed || CatalogDownload != null || Offline) return;
+            if (MessageBox.Show(this,String.Format("PERSEUS {0} is ready. Restart to install the update?",latest),
+                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information) != DialogResult.Yes) return;
+            string helper = Path.Combine(Path.GetTempPath(),"perseus-update-" + Guid.NewGuid().ToString("N") + ".exe");
+            File.Copy(target,helper);
+            using (var process = Process.GetCurrentProcess()) {
+                var args = String.Format("--apply-update {0} \"{1}\" \"{2}\" {3}",process.Id,target,stage,asset.digest);
+                using (Process.Start(new ProcessStartInfo(helper,args) { UseShellExecute = false, CreateNoWindow = true })) {}
+            }
+            handedOff = true;
+            Close();
         } catch (Exception ex) {
             if (manual && !IsDisposed) Error(T("Could not check GitHub for updates."),ex);
-        } finally { checkingForUpdates = false; }
+        } finally {
+            if (!handedOff && stage != null) {
+                try { File.Delete(stage); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+            }
+            checkingForUpdates = false;
+        }
     }
 
     void ShowHostedFriends(bool hasProfile) {
