@@ -37,11 +37,11 @@ partial class Launcher {
         public bool ColdWar { get { return Id == "cw"; } }
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && !Horizon && !WorldWarII; } }
+        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && !Horizon && !WorldWarII; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
-                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" ? ".png" : ".jpg"));
+                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" ? ".png" : ".jpg"));
                 return cover;
             }
         }
@@ -52,7 +52,7 @@ partial class Launcher {
                 return hero;
             }
         }
-        public Bitmap Logo { get { return logo ?? (logo = WallpaperPanel.LoadArtwork(Id + ".logo.png")); } }
+        public Bitmap Logo { get { return logo ?? (logo = WallpaperPanel.LoadOptionalArtwork(Id + ".logo.png")); } }
     }
 
     static readonly CatalogGame[] LauncherCatalog = {
@@ -80,7 +80,8 @@ partial class Launcher {
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe"),
         new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
-        new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe")
+        new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe"),
+        new CatalogGame("vanguard","Call of Duty: Vanguard","Vanguard.exe")
     };
     static readonly string[] CatalogModes = { "Singleplayer","Multiplayer","Zombies","Survival" };
     static readonly string[] CatalogModeDetails = { "Play the campaign","Play online with others","Play Zombies","Play Survival" };
@@ -119,6 +120,7 @@ partial class Launcher {
 
     bool CatalogModeReady(CatalogGame game,int mode) {
         if (game.ColdWar) return LinkedGame;
+        if (game.Id == "vanguard") return false;
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
         if (game.WorldWarII && !File.Exists(Path.Combine(folder,"s2x.exe"))) return false;
@@ -819,8 +821,15 @@ partial class Launcher {
         var kicker = Copy(T("Featured").ToUpperInvariant(),10,Accent,true);
         var title = new PictureBox { Image = game.Logo, SizeMode = PictureBoxSizeMode.Zoom,
             AccessibleName = game.Title, BackColor = Color.Transparent, Location = new Point(36,116), Size = new Size(420,126) };
+        var textTitle = Copy(game.Title,26,Color.White,true);
+        textTitle.BackColor = Color.Transparent;
+        textTitle.Location = new Point(36,146);
         var summary = Copy(FeaturedDescription(game),10,Color.White);
         Action fitLogo = delegate {
+            title.Visible = title.Image != null;
+            textTitle.Visible = title.Image == null;
+            textTitle.MaximumSize = new Size(Math.Max(120,banner.Width-76),0);
+            if (title.Image == null) return;
             int naturalWidth = (int)Math.Round(126d*title.Image.Width/title.Image.Height);
             title.Width = Math.Min(naturalWidth,Math.Min(420,Math.Max(120,banner.Width-76)));
         };
@@ -844,6 +853,7 @@ partial class Launcher {
             banner.SetArtwork(selected.Hero);
             title.Image = selected.Logo;
             title.AccessibleName = selected.Title;
+            textTitle.Text = selected.Title;
             fitLogo();
             summary.Text = T(FeaturedDescription(selected));
             UpdateCatalogAction(HomeAction,selected);
@@ -870,7 +880,8 @@ partial class Launcher {
         };
         banner.Disposed += delegate { rotation.Dispose(); };
         if (!Data.ReduceMotion) rotation.Start();
-        banner.Controls.AddRange(new Control[] {kicker,title,summary,HomeAction,dots});
+        banner.Controls.AddRange(new Control[] {kicker,title,textTitle,summary,HomeAction,dots});
+        fitLogo();
         banner.Resize += delegate {
             fitLogo();
             summary.Size = new Size(Math.Min(507,Math.Max(208,banner.Width-230)),76);
@@ -950,6 +961,7 @@ partial class Launcher {
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Play the reimagined Modern Warfare campaign, multiplayer, and Special Ops from your linked installation.";
+            case "vanguard": return "Follow the origins of Task Force One in a World War II campaign, and explore Multiplayer and Zombies.";
             default: return "Investigate a Cold War conspiracy in the campaign, then jump into multiplayer or Zombies from your linked installation.";
         }
     }

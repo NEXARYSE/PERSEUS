@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.7";
+    public const string Version = "1.0.8";
 }
 
 public class LauncherData {
@@ -168,11 +168,13 @@ partial class Launcher : Form {
                 var libraryGrid = probe.Pages.Controls.OfType<Panel>().Single(panel => panel.Controls.OfType<WallpaperPanel>().Any());
                 var covers = libraryGrid.Controls.OfType<WallpaperPanel>().ToArray();
                 if (!covers.Select(cover => (string)cover.Tag).SequenceEqual(new[] {
-                    "cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","ww2","bo4","hmw","mw2019","cw"
+                    "cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","ww2","bo4","hmw","mw2019","cw","vanguard"
                 }) || covers[0].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     covers[8].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     covers[17].Controls.OfType<Button>().First().Enabled ||
                     covers[18].Controls.OfType<Button>().First().Enabled ||
+                    covers[19].Controls.OfType<Button>().First().Enabled ||
+                    covers[19].Controls.OfType<Button>().First().Text != probe.T("COMING SOON") ||
                     !covers[16].Controls.OfType<Button>().First().Enabled ||
                     covers[16].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     !covers[13].Controls.OfType<Button>().First().Enabled ||
@@ -465,6 +467,7 @@ partial class Launcher : Form {
                 probe.Data.Language = "Русский";
                 probe.Data.FriendIds = savedFriends;
                 probe.Data.InterfaceTheme = "Tactical Black Ops";
+                probe.FeaturedGame = Array.FindIndex(LauncherCatalog,game => game.ColdWar);
                 probe.Page = "Launch";
                 probe.ShowPage();
                 Application.DoEvents();
@@ -2814,6 +2817,13 @@ class WallpaperPanel : Panel {
     internal static Bitmap LoadArtwork(string resource) {
         using (var stream = typeof(WallpaperPanel).Assembly.GetManifestResourceStream(resource))
         using (var image = Image.FromStream(stream)) return new Bitmap(image);
+    }
+
+    internal static Bitmap LoadOptionalArtwork(string resource) {
+        using (var stream = typeof(WallpaperPanel).Assembly.GetManifestResourceStream(resource)) {
+            if (stream == null) return null;
+            using (var image = Image.FromStream(stream)) return new Bitmap(image);
+        }
     }
 
     protected override void OnPaintBackground(PaintEventArgs e) {
