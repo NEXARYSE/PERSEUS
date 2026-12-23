@@ -174,6 +174,87 @@ sealed class BlackOpsIIInstaller {
         WriteWorldWarIIClientScript(clientRoot,"ww2-nexaverse-servers.lua","data/ui_scripts/mp/perseus_servers/__init__.lua");
     }
 
+    // S2x currency 2 is local COD Points. Never change a wallet while S2x is running.
+    internal static void GrantWorldWarIIPoints(string clientRoot) {
+        using (var gate = new Mutex(false,"Local\\PERSEUS-WWII-WelcomePoints")) {
+            bool locked = false;
+            try {
+                try { locked = gate.WaitOne(TimeSpan.FromSeconds(5)); }
+                catch (AbandonedMutexException) { locked = true; }
+                if (!locked) throw new IOException("Another PERSEUS window is updating the WWII wallet.");
+                if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
+                    throw new IOException("Close WWII before updating its wallet.");
+                string profiles = SafePath(clientRoot,"profiles/default");
+                EnsureSafeDirectory(profiles);
+                foreach (string profile in Directory.GetDirectories(Path.GetDirectoryName(profiles)))
+                    GrantWorldWarIIProfilePoints(profile);
+            } finally { if (locked) gate.ReleaseMutex(); }
+        }
+    }
+
+    internal static void GrantWorldWarIIProfilePoints(string profile) {
+        string wallet = SafePath(profile,"marketplace.json");
+        string receipt = SafePath(profile,"perseus-welcome-cp-v1.json");
+        var serializer = new JavaScriptSerializer { MaxJsonLength = Int32.MaxValue };
+        Dictionary<string,object> journal = File.Exists(receipt)
+            ? serializer.Deserialize<Dictionary<string,object>>(File.ReadAllText(receipt)) : null;
+        if (journal != null && journal.ContainsKey("complete") && (bool)journal["complete"]) return;
+        // Let S2x import legacy achievement saves itself before touching this profile.
+        if (!File.Exists(wallet) && File.Exists(Path.Combine(profile,"achievements.json"))) return;
+        var state = File.Exists(wallet)
+            ? serializer.Deserialize<Dictionary<string,object>>(File.ReadAllText(wallet))
+            : serializer.Deserialize<Dictionary<string,object>>(
+                "{\"schemaVersion\":1,\"achievementState\":\"{\\\"achievements\\\":[],\\\"orderActivations\\\":[]}\",\"currencies\":[],\"inventory\":[],\"processedTransactions\":[],\"nextTransactionSequence\":1}");
+        if (Convert.ToInt32(state["schemaVersion"],CultureInfo.InvariantCulture) != 1 ||
+            !(state["currencies"] is System.Collections.IList) || !state.ContainsKey("inventory") ||
+            !state.ContainsKey("achievementState") || !state.ContainsKey("processedTransactions") ||
+            !state.ContainsKey("nextTransactionSequence"))
+            throw new IOException("Unsupported WWII wallet format. The existing wallet was left unchanged.");
+        var currencies = ((System.Collections.IList)state["currencies"]).Cast<object>().ToList();
+        Dictionary<string,object> points = null;
+        foreach (var entry in currencies.Cast<Dictionary<string,object>>()) {
+            if (Convert.ToInt32(entry["currencyId"],CultureInfo.InvariantCulture) != 2) continue;
+            if (points != null) throw new IOException("Duplicate COD Points currency in WWII wallet.");
+            points = entry;
+        }
+        ulong current = points == null ? 0 : Convert.ToUInt64(points["value"],CultureInfo.InvariantCulture);
+        if (journal == null) {
+            ulong target = checked(current + 100000);
+            if (target > UInt32.MaxValue) throw new IOException("WWII COD Points balance would exceed its limit.");
+            journal = new Dictionary<string,object> { {"original",current}, {"target",target}, {"complete",false} };
+            WriteWorldWarIIWalletFile(receipt,serializer.Serialize(journal));
+        }
+        ulong original = Convert.ToUInt64(journal["original"],CultureInfo.InvariantCulture);
+        ulong expected = Convert.ToUInt64(journal["target"],CultureInfo.InvariantCulture);
+        if (expected > UInt32.MaxValue || expected != checked(original + 100000))
+            throw new IOException("Invalid WWII welcome points receipt.");
+        // A pending receipt makes a crash after replacing the wallet safe to retry.
+        if (current != original && current != expected)
+            throw new IOException("WWII wallet changed during a pending points grant. Its balance was left unchanged.");
+        if (current == original) {
+            if (points == null) {
+                points = new Dictionary<string,object> { {"currencyId",2} };
+                currencies.Add(points);
+            }
+            points["value"] = expected;
+            state["currencies"] = currencies;
+            string backup = SafePath(profile,"marketplace.pre-perseus-welcome.json");
+            if (File.Exists(wallet) && !File.Exists(backup)) File.Copy(wallet,backup);
+            WriteWorldWarIIWalletFile(wallet,serializer.Serialize(state));
+        }
+        journal["complete"] = true;
+        WriteWorldWarIIWalletFile(receipt,serializer.Serialize(journal));
+    }
+
+    static void WriteWorldWarIIWalletFile(string path,string text) {
+        string temporary = path + ".perseus-" + Guid.NewGuid().ToString("N");
+        try {
+            File.WriteAllText(temporary,text);
+            if (File.Exists(path)) File.Replace(temporary,path,null);
+            else File.Move(temporary,path);
+        } finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
     static void WriteWorldWarIIClientScript(string clientRoot,string resource,string relativePath) {
         string text;
         using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream(resource))

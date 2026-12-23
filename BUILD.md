@@ -5,3 +5,9 @@ Run `powershell -ExecutionPolicy Bypass -File .\work\build.ps1` from the reposit
 Stable releases use a `vMAJOR.MINOR.PATCH` tag and an uploaded asset named `PERSEUS.exe`. Increase `LauncherBuild.Version` before publishing a new version. Starting with 1.0.5, the launcher downloads the latest stable build, checks its size and SHA-256 against the GitHub asset metadata, and offers to restart to apply it. The launcher folder must be writable by the current user.
 
 The launcher runs community clients and downloads game files through its configured providers. No installed games, local launcher settings, or credentials are kept in the repository.
+
+Version 1.0.18 restores all WWII communities in the launcher and S2x browser. The legacy filter resource remains as an inert migration file so old installs lose the filter on their next PERSEUS launch of WWII. Restart an already running game to reload its Lua scripts.
+
+On launching WWII through PERSEUS, each local S2x profile receives a one-time grant of 100,000 COD Points (local currency ID 2). This does not grant platform or Activision-account currency. Existing balances are increased, and other wallet fields are preserved. PERSEUS refuses wallet updates while S2x is running. A pre-grant backup and pending/completed receipt protect against duplicate grants and interruptions. Legacy achievements-only profiles are left for S2x to import; their grant runs on the following launch. Unsupported wallet schemas remain unchanged and stop launch with an error.
+
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File work/test-ww2-wallet.ps1` after building. Verified 1.0.18 with the build self-test and isolated wallet fixtures covering fresh/existing balances, spending after the grant, backup preservation, interruption recovery, unsupported schemas, legacy import deferral, and replacement of the old server filter. A live in-game balance check has not been performed.
