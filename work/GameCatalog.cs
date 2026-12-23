@@ -37,7 +37,7 @@ partial class Launcher {
         public bool ColdWar { get { return Id == "cw"; } }
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && !Horizon && !WorldWarII; } }
+        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && !Horizon; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
@@ -205,6 +205,7 @@ partial class Launcher {
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     selected == "iw7-mod.exe" ? Path.Combine("auroramod","iw7-mod") : game.Clients[0]);
                 BlackOpsIIInstaller.DeployClientRuntime(runtime,appData);
+                if (game.WorldWarII) BlackOpsIIInstaller.ApplyWorldWarIIUnlockSettings(appData);
             }
             string args = selected == "alterware-launcher.exe" ? (game.Id == "mw2" ? "iw4x-sp" : "iw5-mod")
                 : selected == "iw3sp_mod.exe" ? "+set iw3sp_auto_update 0"
@@ -335,25 +336,16 @@ partial class Launcher {
             return;
         }
         bool downloadSelected;
-        using (var dialog = CatalogDialog(T("Setup") + " " + game.Title,520,game.WorldWarII ? 330 : 292)) {
+        using (var dialog = CatalogDialog(T("Setup") + " " + game.Title,520,292)) {
             var options = new List<RadioButton>();
             var existing = CatalogChoice(dialog,"I already have the game installed","Select the folder where the game is installed.",66,true,options);
             options.Add(existing);
             bool canDownload = game.DirectDownload && !Offline && CatalogDownload == null;
-            var download = CatalogChoice(dialog,"Download the game",game.WorldWarII ? "Required WWII files are missing from the mirrors. Use Steam below."
+            var download = CatalogChoice(dialog,"Download the game",game.WorldWarII ? "Download Multiplayer and Zombies through PERSEUS."
                 : !game.DirectDownload ? "A direct download source is unavailable."
                 : Offline ? "Unavailable in offline mode." : CatalogDownload != null ? "An installation is already running."
                 : "Download and install through PERSEUS.",142,canDownload,options);
             options.Add(download);
-            if (game.WorldWarII) {
-                var steam = Action("Install via Steam",delegate {
-                    try { OpenTarget("steam://install/476620"); }
-                    catch (Exception ex) { Error("Could not open the WWII Multiplayer install in Steam.",ex); }
-                });
-                steam.Location = new Point(26,270);
-                steam.Enabled = !Offline;
-                dialog.Controls.Add(steam);
-            }
             existing.Checked = true;
             CatalogDialogButtons(dialog,"Continue");
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -516,12 +508,13 @@ partial class Launcher {
         var components = InstallBox(229,componentHeight);
         var choices = new List<CheckBox>();
         foreach (var component in available) {
+            bool unavailable = game.WorldWarII && component.Id == "sp";
             var row = new Panel { BackColor = TileColor, Location = new Point(9,8+choices.Count*42), Size = new Size(454,39) };
             var choice = new InstallComponentChoice(Accent,Ink,component.Required ? T("Required").ToUpperInvariant() : null) {
-                Text = T(component.Label), Tag = component.Id, Font = NavFont,
+                Text = T(component.Label) + (unavailable ? " · " + T("Unavailable") : ""), Tag = component.Id, Font = NavFont,
                 AccessibleName = T(component.Label) + (component.Required ? " · " + T("Required") : ""),
-                Checked = component.Required || component.DefaultEnabled || BlackOpsIIInstaller.IsInstalled(path.Text,component.Id),
-                Enabled = !component.Required, Bounds = new Rectangle(9,0,341,39), BackColor = TileColor
+                Checked = !unavailable && (component.Required || component.DefaultEnabled || BlackOpsIIInstaller.IsInstalled(path.Text,component.Id)),
+                Enabled = !component.Required && !unavailable, Bounds = new Rectangle(9,0,341,39), BackColor = TileColor
             };
             var size = InstallValue(Accent,349,7,91);
             size.Text = InstallSize(component.Size);

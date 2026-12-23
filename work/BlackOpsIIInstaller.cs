@@ -42,6 +42,10 @@ sealed class BlackOpsIIInstaller {
         "https://cdn-na.cbservers.xyz/",
         "https://cdn-weu.cbservers.xyz/"
     };
+    static readonly string[] WorldWarIIMirrors = {
+        "http://194.156.89.66:27081/",
+        "http://66.55.64.204:12196/"
+    };
     static readonly string[] ClientMirrors = {
         "https://cdn-na.cbservers.dev/updater/",
         "https://cdn-eu.cbservers.dev/updater/",
@@ -160,7 +164,24 @@ sealed class BlackOpsIIInstaller {
                     await CheckWorldWarIIMultiplayerSource(multiplayer,token).ConfigureAwait(false);
             }
             await InstallFiles(root,files,progress,token,clientsOnly).ConfigureAwait(false);
+            if (game == "ww2")
+                ApplyWorldWarIIUnlockSettings(Path.Combine(root,".perseus-clients","s2x"));
         },token);
+    }
+
+    internal static void ApplyWorldWarIIUnlockSettings(string clientRoot) {
+        string text;
+        using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream("ww2-unlocks.lua"))
+        using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
+        string target = SafePath(clientRoot,"data/ui_scripts/mp/patches/unlocks.lua");
+        if (File.Exists(target)) {
+            if (File.ReadAllText(target) == text) return;
+            RejectLink(target + ".perseus-original");
+            if (!File.Exists(target + ".perseus-original")) File.Copy(target,target + ".perseus-original");
+        }
+        File.WriteAllText(target + ".part",text);
+        if (File.Exists(target)) File.Replace(target + ".part",target,null);
+        else File.Move(target + ".part",target);
     }
 
     static async Task CheckWorldWarIIMultiplayerSource(Entry file,CancellationToken token) {
@@ -181,12 +202,14 @@ sealed class BlackOpsIIInstaller {
         });
         if ((await Task.WhenAll(checks).ConfigureAwait(false)).All(missing => missing))
             throw new IOException("The download provider is missing the required WWII Multiplayer and Zombies file common_mp.ff. " +
-                "Retry after the provider restores it, or install WWII Multiplayer through Steam and link that folder in PERSEUS.");
+                "Retry after the provider restores it, or select an existing WWII installation in PERSEUS.");
     }
 
     static IEnumerable<string> DownloadSources(Entry file) {
         string encoded = String.Join("/",file.Path.Split('/').Select(Uri.EscapeDataString));
-        foreach (var mirror in file.ClientFile ? ClientMirrors : GameMirrors)
+        var mirrors = file.ClientFile ? ClientMirrors
+            : file.Source == "ww2_game_files/" ? WorldWarIIMirrors : GameMirrors;
+        foreach (var mirror in mirrors)
             yield return mirror + file.Source + encoded + "?" + file.Hash;
         if (!file.ClientFile && file.Source == "ww2_game_files/" && file.Path == "common_mp.ff" &&
             file.Size == 815974520 && file.Hash == "D99AF4B9007140EF")
