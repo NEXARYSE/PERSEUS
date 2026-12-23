@@ -184,9 +184,11 @@ sealed class BlackOpsIIInstaller {
                 if (!locked) throw new IOException("Another PERSEUS window is updating the WWII wallet.");
                 if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
                     throw new IOException("Close WWII before updating its wallet.");
-                string profiles = SafePath(clientRoot,"profiles/default");
+                string profiles = Path.Combine(clientRoot,"profiles");
                 EnsureSafeDirectory(profiles);
-                foreach (string profile in Directory.GetDirectories(Path.GetDirectoryName(profiles)))
+                if (Directory.GetDirectories(profiles).Length == 0)
+                    EnsureSafeDirectory(Path.Combine(profiles,"default"));
+                foreach (string profile in Directory.GetDirectories(profiles))
                     GrantWorldWarIIProfilePoints(profile);
             } finally { if (locked) gate.ReleaseMutex(); }
         }

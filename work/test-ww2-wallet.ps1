@@ -61,6 +61,6 @@ $oldFilter = Join-Path $runtime 'data/ui_scripts/mp/perseus_servers/__init__.lua
 [IO.File]::WriteAllText($oldFilter, 'old Nexaverse-only filter')
 $scripts.Invoke($null, [object[]]@([string]$runtime)) | Out-Null
 $replacement = Get-Content $oldFilter -Raw
-Assert ($replacement -match '(?m)^return\s*$' -and $replacement -notmatch 'model\.visibleServers') 'Legacy server filter survived migration'
+Assert ($replacement -ceq (Get-Content 'work/game-assets/ww2-nexaverse-servers.lua' -Raw)) 'Current server filter was not deployed'
 Write-Output 'PASS: new/existing wallets, once-only grant, spending, backups, crash recovery, schema rejection, legacy saves, server filter migration'
 Write-Output "Fixtures: $root"

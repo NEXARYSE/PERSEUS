@@ -21,6 +21,12 @@ partial class Launcher {
     CatalogGame ServerGame;
     static bool HasServerList(CatalogGame game) { return game.Id != "bo4" && PublicGameIds.ContainsKey(game.Id); }
 
+    static bool IsNexaverseServer(string name) {
+        string plain = System.Text.RegularExpressions.Regex.Replace(name ?? "",@"\^[0-9]","");
+        return System.Text.RegularExpressions.Regex.IsMatch(plain,@"^\s*nexaverse\s*\|",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    }
+
     void ShowServers() {
         var heading = PageHeading("Servers");
         heading.Tag = "SettingsHeading";
@@ -392,6 +398,7 @@ partial class Launcher {
                 string json = await PlayerCountsClient.GetStringAsync("https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]);
                 if (container.IsDisposed) return;
                 servers = ReadServerList(json);
+                if (game.WorldWarII) servers = servers.Where(server => !IsNexaverseServer(server.Name)).ToList();
                 fetched = DateTime.Now;
                 string previousRegion = regions.Text;
                 regions.Items.Clear();
