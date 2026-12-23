@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.16";
+    public const string Version = "1.0.17";
 }
 
 public class LauncherData {

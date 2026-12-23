@@ -1,20 +1,19 @@
-if game:issingleplayer() then
+if game:issingleplayer() or not Engine.InFrontend() then
     return
 end
 
-local get_snapshot = Lobby.GetServerSnapshot
+local model = require( "s2x_server_browser_model" )
+local visible_servers = model.visibleServers
 
-Lobby.GetServerSnapshot = function ( ... )
-    local snapshot = get_snapshot( ... )
+model.visibleServers = function ( candidates, ... )
     local servers = {}
 
-    for _, server in ipairs( snapshot.servers or {} ) do
+    for _, server in ipairs( candidates or {} ) do
         local name = (server.hostname or ""):gsub( "%^%d", "" ):lower()
         if name:match( "^%s*nexaverse%s*|" ) then
             table.insert( servers, server )
         end
     end
 
-    snapshot.servers = servers
-    return snapshot
+    return visible_servers( servers, ... )
 end
