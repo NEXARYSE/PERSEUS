@@ -165,15 +165,20 @@ sealed class BlackOpsIIInstaller {
             }
             await InstallFiles(root,files,progress,token,clientsOnly).ConfigureAwait(false);
             if (game == "ww2")
-                ApplyWorldWarIIUnlockSettings(Path.Combine(root,".perseus-clients","s2x"));
+                ApplyWorldWarIIClientSettings(Path.Combine(root,".perseus-clients","s2x"));
         },token);
     }
 
-    internal static void ApplyWorldWarIIUnlockSettings(string clientRoot) {
+    internal static void ApplyWorldWarIIClientSettings(string clientRoot) {
+        WriteWorldWarIIClientScript(clientRoot,"ww2-unlocks.lua","data/ui_scripts/mp/patches/unlocks.lua");
+        WriteWorldWarIIClientScript(clientRoot,"ww2-nexaverse-servers.lua","data/ui_scripts/mp/perseus_servers/__init__.lua");
+    }
+
+    static void WriteWorldWarIIClientScript(string clientRoot,string resource,string relativePath) {
         string text;
-        using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream("ww2-unlocks.lua"))
+        using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream(resource))
         using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
-        string target = SafePath(clientRoot,"data/ui_scripts/mp/patches/unlocks.lua");
+        string target = SafePath(clientRoot,relativePath);
         if (File.Exists(target)) {
             if (File.ReadAllText(target) == text) return;
             RejectLink(target + ".perseus-original");

@@ -205,7 +205,7 @@ partial class Launcher {
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     selected == "iw7-mod.exe" ? Path.Combine("auroramod","iw7-mod") : game.Clients[0]);
                 BlackOpsIIInstaller.DeployClientRuntime(runtime,appData);
-                if (game.WorldWarII) BlackOpsIIInstaller.ApplyWorldWarIIUnlockSettings(appData);
+                if (game.WorldWarII) BlackOpsIIInstaller.ApplyWorldWarIIClientSettings(appData);
             }
             string args = selected == "alterware-launcher.exe" ? (game.Id == "mw2" ? "iw4x-sp" : "iw5-mod")
                 : selected == "iw3sp_mod.exe" ? "+set iw3sp_auto_update 0"
