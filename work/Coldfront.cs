@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.19";
+    public const string Version = "1.0.20";
 }
 
 public class LauncherData {
@@ -149,6 +149,35 @@ partial class Launcher : Form {
                 probe.Location = new Point(-20000,-20000);
                 probe.ClientSize = new Size(1920,1000);
                 probe.Show();
+                var horizon = LauncherCatalog.Single(game => game.Horizon);
+                if (!horizon.DirectDownload || probe.CatalogActionLabel(horizon,false) != "Install") Environment.Exit(201);
+                Func<string> horizonDestination;
+                Func<string[]> horizonSelection;
+                using (var install = probe.CreateInstallOptions(horizon,out horizonDestination,out horizonSelection)) {
+                    if (horizonDestination() != "" || ((Button)install.AcceptButton).Enabled ||
+                        !horizonSelection().OrderBy(value => value).SequenceEqual(new[] {"base","hmw"})) Environment.Exit(202);
+                    install.ShowInTaskbar = false;
+                    install.StartPosition = FormStartPosition.Manual;
+                    install.Location = new Point(-20000,-20000);
+                    install.Show();
+                    Application.DoEvents();
+                    using (var image = new Bitmap(install.Width,install.Height)) {
+                        install.DrawToBitmap(image,new Rectangle(Point.Empty,image.Size));
+                        image.Save(Path.Combine(Folder,"Horizon-install.png"));
+                    }
+                }
+                var horizonFixture = Path.Combine(Folder,"Horizon-fixture");
+                Directory.CreateDirectory(horizonFixture);
+                File.WriteAllText(Path.Combine(horizonFixture,"h1_mp64_ship.exe"),"fixture");
+                File.WriteAllText(Path.Combine(horizonFixture,"hmw-mod.exe"),"fixture");
+                File.WriteAllText(Path.Combine(horizonFixture,".perseus-base"),"");
+                File.WriteAllText(Path.Combine(horizonFixture,".perseus-install.lock"),"");
+                var horizonPlacement = new GamePlacement { Id = "hmw", Folder = horizonFixture };
+                probe.Data.GamePlacements.Add(horizonPlacement);
+                if (probe.CatalogReady(horizon)) Environment.Exit(203);
+                File.WriteAllText(Path.Combine(horizonFixture,".perseus-hmw"),"");
+                if (!probe.CatalogReady(horizon)) Environment.Exit(204);
+                probe.Data.GamePlacements.Remove(horizonPlacement);
                 if (!probe.Tactical || probe.Data.InterfaceTheme != DefaultInterfaceTheme ||
                     probe.Pages.Controls.OfType<WallpaperPanel>().Count() != 1)
                     Environment.Exit(78);
@@ -167,19 +196,22 @@ partial class Launcher : Form {
                 probe.NavigationButtons["Library"].PerformClick();
                 var libraryGrid = probe.Pages.Controls.OfType<Panel>().Single(panel => panel.Controls.OfType<WallpaperPanel>().Any());
                 var covers = libraryGrid.Controls.OfType<WallpaperPanel>().ToArray();
+                Func<string,WallpaperPanel> coverById = id => covers.Single(cover => Equals(cover.Tag,id));
                 if (!covers.Select(cover => (string)cover.Tag).SequenceEqual(new[] {
-                    "cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","ww2","bo4","hmw","mw2019","cw","vanguard"
+                    "cod1","coduo","cod2","cod4","waw","mw2r","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","ww2","bo4","hmw","mw2019","cw","vanguard"
                 }) || covers[0].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
-                    covers[8].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
-                    covers[17].Controls.OfType<Button>().First().Enabled ||
-                    covers[18].Controls.OfType<Button>().First().Enabled ||
-                    covers[19].Controls.OfType<Button>().First().Enabled ||
-                    covers[19].Controls.OfType<Button>().First().Text != probe.T("COMING SOON") ||
-                    !covers[16].Controls.OfType<Button>().First().Enabled ||
-                    covers[16].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
-                    !covers[13].Controls.OfType<Button>().First().Enabled ||
-                    covers[13].Controls.OfType<Button>().First().Text != probe.T("Install") ||
-                    covers[13].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
+                    coverById("bo2").Controls.OfType<PlayerCountBadge>().Count() != 2 ||
+                    coverById("mw2019").Controls.OfType<Button>().First().Enabled ||
+                    coverById("cw").Controls.OfType<Button>().First().Enabled ||
+                    coverById("vanguard").Controls.OfType<Button>().First().Enabled ||
+                    coverById("vanguard").Controls.OfType<Button>().First().Text != probe.T("COMING SOON") ||
+                    !coverById("hmw").Controls.OfType<Button>().First().Enabled ||
+                    coverById("hmw").Controls.OfType<PlayerCountBadge>().Count() != 2 ||
+                    !coverById("mwr").Controls.OfType<Button>().First().Enabled ||
+                    coverById("mwr").Controls.OfType<Button>().First().Text != probe.T("Install") ||
+                    coverById("mwr").Controls.OfType<PlayerCountBadge>().Count() != 2 ||
+                    !coverById("mw2r").Controls.OfType<Button>().First().Enabled ||
+                    coverById("mw2r").Controls.OfType<PlayerCountBadge>().Any() ||
                     LauncherCatalog.Single(game => game.Id == "waw").Executables.Length != 3 ||
                     LauncherCatalog.Single(game => game.Id == "mw2").Executables.Length != 2 ||
                     BlackOpsIIInstaller.GetSize("bo2",new[] {"t6"},new[] {"sp","dlc"}) <= BlackOpsIIInstaller.GetSize("bo2",new[] {"t6"},new string[0]))

@@ -37,7 +37,7 @@ partial class Launcher {
         public bool ColdWar { get { return Id == "cw"; } }
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && !Horizon; } }
+        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard"; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
@@ -61,6 +61,8 @@ partial class Launcher {
         new CatalogGame("cod2","Call of Duty 2","CoD2SP_s.exe|CoD2MP_s.exe","cod2x"),
         new CatalogGame("cod4","Call of Duty 4: Modern Warfare","iw3sp.exe|iw3mp.exe","iw3x|iw3sp-mod","iw3sp_mod.exe|iw3mp.exe"),
         new CatalogGame("waw","World at War","CoDWaW.exe|CoDWaWmp.exe|CoDWaW.exe","alt-launchers","plutonium.exe|plutonium.exe|plutonium.exe"),
+        new CatalogGame("mw2r","Modern Warfare 2 Campaign Remastered","MW2CR.exe","h2-mod","h2-mod.exe",
+            defaultArguments:"-singleplayer +set cg_auto_update 0"),
         new CatalogGame("mw2","Modern Warfare 2","iw4sp.exe|iw4mp.exe","iw4x","alterware-launcher.exe|iw4x.exe"),
         new CatalogGame("bo1","Black Ops","BlackOps.exe|BlackOpsMP.exe|BlackOps.exe","alt-launchers","plutonium.exe|plutonium.exe|plutonium.exe"),
         new CatalogGame("mw3","Modern Warfare 3","iw5sp.exe|iw5mp.exe","alt-launchers","alterware-launcher.exe|plutonium.exe"),
@@ -78,7 +80,7 @@ partial class Launcher {
         new CatalogGame("ww2","World War II","s2_sp64_ship.exe|s2_mp64_ship.exe|s2_mp64_ship.exe",
             "s2x","s2x.exe|s2x.exe|s2x.exe","sp|mp|mp","-singleplayer|-multiplayer|-zombies +zombiesMode 1","-noupdate"),
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
-        new CatalogGame("hmw","HorizonMW","hmw-mod.exe"),
+        new CatalogGame("hmw","HorizonMW","hmw-mod.exe",requiredComponents:"hmw"),
         new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
         new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe"),
         new CatalogGame("vanguard","Call of Duty: Vanguard","Vanguard.exe")
@@ -125,6 +127,7 @@ partial class Launcher {
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
         if (game.WorldWarII && !File.Exists(Path.Combine(folder,"s2x.exe"))) return false;
         if (game.Id == "mwr" && !File.Exists(Path.Combine(folder,"h1-mod.exe"))) return false;
+        if (game.Id == "mw2r" && !File.Exists(Path.Combine(folder,"h2-mod.exe"))) return false;
         string component = game.RequiredComponents.Length > mode ? game.RequiredComponents[mode]
             : game.Id == "bo3" ? new[] {"sp","mp","zm"}[mode]
             : game.Id == "bo2" && mode == 0 ? "sp" : "base";
@@ -138,7 +141,7 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.Horizon ? "Setup" : game.DirectDownload || game.WorldWarII ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.DirectDownload || game.WorldWarII ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
@@ -199,7 +202,7 @@ partial class Launcher {
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CallofDuty4MW");
                 BlackOpsIIInstaller.DeployClientRuntime(runtime,appData);
             }
-            if (selected == "boiii.exe" || selected == "iw7-mod.exe" || selected == "h1-mod.exe" ||
+            if (selected == "boiii.exe" || selected == "iw7-mod.exe" || selected == "h1-mod.exe" || selected == "h2-mod.exe" ||
                 (game.WorldWarII && selected == "s2x.exe")) {
                 string runtime = Path.Combine(folder,".perseus-clients",game.Clients[0]);
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -309,35 +312,8 @@ partial class Launcher {
     }
 
     void ShowCatalogSetup(CatalogGame game) {
-        if (game.Horizon) {
-            using (var setup = CatalogDialog("Setup " + game.Title,540,235)) {
-                var instructions = new Label {
-                    Text = "Install Modern Warfare Remastered Multiplayer on Steam and set it up with the official HorizonMW launcher. Then select the game folder here.",
-                    ForeColor = Ink, Location = new Point(24,78), Size = new Size(490,65)
-                };
-                var guide = Action("Installation guide",delegate {
-                    OpenTarget("https://docs.horizonmw.org/how-to-install-horizonmw/");
-                });
-                guide.Location = new Point(24,175);
-                guide.Enabled = !Offline;
-                setup.Controls.AddRange(new Control[] { instructions,guide });
-                CatalogDialogButtons(setup,"Browse");
-                if (setup.ShowDialog(this) != DialogResult.OK) return;
-            }
-            using (var picker = new FolderBrowserDialog {
-                Description = "Select the Modern Warfare Remastered folder with HorizonMW installed.",
-                ShowNewFolderButton = false, SelectedPath = CatalogFolder(game)
-            }) {
-                if (picker.ShowDialog(this) != DialogResult.OK) return;
-                string folder = picker.SelectedPath;
-                if (!File.Exists(Path.Combine(folder,"h1_mp64_ship.exe")) ||
-                    !File.Exists(Path.Combine(folder,game.Executables[0]))) {
-                    Error("Select a folder containing h1_mp64_ship.exe and hmw-mod.exe.",null);
-                    return;
-                }
-                StoreGamePlacement(game,folder,null);
-                ShowPage();
-            }
+        if (game.Horizon && !Offline) {
+            ShowCatalogInstallOptions(game);
             return;
         }
         bool downloadSelected;
@@ -502,7 +478,8 @@ partial class Launcher {
             if (folder == null) return;
             string selected = folder.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
             string name = game.Title.Replace(":","");
-            path.Text = String.Equals(Path.GetFileName(selected),name,StringComparison.OrdinalIgnoreCase)
+            bool existingHorizonBase = game.Horizon && File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"));
+            path.Text = existingHorizonBase || String.Equals(Path.GetFileName(selected),name,StringComparison.OrdinalIgnoreCase)
                 ? folder : Path.Combine(folder,name);
         },true);
         browse.AutoSize = false;
@@ -517,6 +494,7 @@ partial class Launcher {
             var row = new Panel { BackColor = TileColor, Location = new Point(9,8+choices.Count*42), Size = new Size(454,39) };
             var choice = new InstallComponentChoice(Accent,Ink,component.Required ? T("Required").ToUpperInvariant() : null) {
                 Text = T(component.Label) + (unavailable ? " · " + T("Unavailable") : ""), Tag = component.Id, Font = NavFont,
+                FitTitle = game.Horizon,
                 AccessibleName = T(component.Label) + (component.Required ? " · " + T("Required") : ""),
                 Checked = !unavailable && (component.Required || component.DefaultEnabled || BlackOpsIIInstaller.IsInstalled(path.Text,component.Id)),
                 Enabled = !component.Required && !unavailable, Bounds = new Rectangle(9,0,341,39), BackColor = TileColor
@@ -802,7 +780,9 @@ partial class Launcher {
                 if (!counts) continue;
                 card.Controls.OfType<Button>().Single().SetBounds(13,tileHeight-52,tileWidth-26,38);
                 var caption = card.Controls.OfType<Label>().First();
-                caption.SetBounds(13,tileHeight-100,tileWidth-26,42);
+                int captionHeight = Math.Max(42,Math.Min(64,TextRenderer.MeasureText(caption.Text,caption.Font,
+                    new Size(tileWidth-26,Int32.MaxValue),TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height));
+                caption.SetBounds(13,tileHeight-58-captionHeight,tileWidth-26,captionHeight);
             }
             int height = grid.Controls.Count == 0 ? 0 : grid.Controls[grid.Controls.Count-1].Bottom;
             if (grid.Height != height) grid.Height = height;
@@ -956,6 +936,7 @@ partial class Launcher {
             case "mwr": return "Play the remastered Modern Warfare campaign and Multiplayer with H1-Mod.";
             case "ww2": return "Play the World War II campaign, Multiplayer, and Zombies with S2x.";
             case "hmw": return "Play community multiplayer on the Modern Warfare Remastered engine with HorizonMW.";
+            case "mw2r": return "Experience the Modern Warfare 2 campaign remastered with H2-Mod.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Play the reimagined Modern Warfare campaign, multiplayer, and Special Ops from your linked installation.";
@@ -1031,6 +1012,7 @@ sealed class InstallBackdrop : Form {
 sealed class InstallComponentChoice : CheckBox {
     readonly Color Accent, Ink;
     readonly string RequiredLabel;
+    public bool FitTitle;
 
     public InstallComponentChoice(Color accent,Color ink,string requiredLabel) {
         Accent = accent;
@@ -1056,8 +1038,31 @@ sealed class InstallComponentChoice : CheckBox {
                 e.Graphics.DrawLines(check,new[] { new Point(8,19),new Point(12,23),new Point(17,15) });
         }
         var flags = TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
-        int titleWidth = Math.Min(218,TextRenderer.MeasureText(Text,Font).Width);
-        TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(32,0,titleWidth+2,Height),Ink,flags | TextFormatFlags.EndEllipsis);
+        int maximumWidth = FitTitle ? Math.Max(30,Width - 49 -
+            (RequiredLabel == null ? 0 : TextRenderer.MeasureText(RequiredLabel,Font).Width + 9)) : 218;
+        Font titleFont = Font;
+        Font compact = null;
+        if (FitTitle) {
+            float size = Font.Size;
+            while (TextRenderer.MeasureText(e.Graphics,Text,titleFont,new Size(maximumWidth,Int32.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height > Height - 2 && size > 8) {
+                size = Math.Max(8,size - .5f);
+                if (compact != null) compact.Dispose();
+                compact = new Font(Font.FontFamily,size,Font.Style);
+                titleFont = compact;
+            }
+        }
+        int measuredWidth = TextRenderer.MeasureText(Text,titleFont).Width;
+        int titleWidth = Math.Min(maximumWidth,measuredWidth);
+        if (FitTitle && measuredWidth > maximumWidth) {
+            var textFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+            int height = Math.Min(Height,TextRenderer.MeasureText(e.Graphics,Text,titleFont,
+                new Size(maximumWidth,Int32.MaxValue),textFlags).Height);
+            TextRenderer.DrawText(e.Graphics,Text,titleFont,new Rectangle(32,(Height-height)/2,maximumWidth,height),Ink,textFlags);
+        } else {
+            TextRenderer.DrawText(e.Graphics,Text,titleFont,new Rectangle(32,0,titleWidth+2,Height),Ink,flags | TextFormatFlags.EndEllipsis);
+        }
+        if (compact != null) compact.Dispose();
         if (RequiredLabel != null) {
             int width = TextRenderer.MeasureText(RequiredLabel,Font).Width;
             var badge = new Rectangle(39+titleWidth,11,width+9,17);

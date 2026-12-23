@@ -74,6 +74,17 @@ sealed class BlackOpsIIInstaller {
     }
 
     public static InstallComponent[] GetComponents(string game) {
+        if (game == "hmw") {
+            var files = ReadEntries(game,new string[0]).ToArray();
+            return new[] {
+                new InstallComponent { Id = "base", Label = "Base Game (Modern Warfare Remastered)",
+                    Required = true, Visible = true, DefaultEnabled = true,
+                    Size = files.Where(file => file.Component == "base").Sum(file => file.Size) },
+                new InstallComponent { Id = "hmw", Label = "HMW Files",
+                    Required = true, Visible = true, DefaultEnabled = true,
+                    Size = files.Where(file => file.Component == "hmw").Sum(file => file.Size) }
+            };
+        }
         var values = (Dictionary<string,object>)GameManifest(game)["components"];
         return values.Select(entry => {
             var fields = (Dictionary<string,object>)entry.Value;
@@ -106,9 +117,22 @@ sealed class BlackOpsIIInstaller {
 
     static IEnumerable<Entry> ReadEntries(string game,string[] clients) {
         var data = GameManifest(game);
+        if (game == "hmw") {
+            // Horizon shares MWR's base files but supplies its own executable and assets.
+            // Keep overlapping HMW assets authoritative, including raw/video/default.bik.
+            var overrides = new HashSet<string>(((object[])data["files"]).Cast<object[]>()
+                .Select(row => (string)row[0]),StringComparer.OrdinalIgnoreCase);
+            var components = new HashSet<string>(GetComponents("mwr")
+                .Where(component => component.Required || component.DefaultEnabled).Select(component => component.Id));
+            foreach (var file in ReadEntries("mwr",new string[0])) {
+                if (!components.Contains(file.Component) || overrides.Contains(file.Path)) continue;
+                file.Component = "base";
+                yield return file;
+            }
+        }
         foreach (object[] row in (object[])data["files"]) {
-            var file = ParseEntry(row,(string)row[3],false);
-            file.Source = game + "_game_files/";
+            var file = ParseEntry(row,game == "hmw" ? "hmw" : (string)row[3],false);
+            file.Source = game == "hmw" ? "h2m/" : game + "_game_files/";
             file.Destination = file.Path;
             yield return file;
         }
@@ -121,7 +145,7 @@ sealed class BlackOpsIIInstaller {
                 file.Source = client == "iw7-mod" || client == "h1-mod" ? client + "/data/" : client + "/";
                 bool appData = (entry.Length > 3 && Equals(entry[3],"appdata")) ||
                     ((client == "boiii" || client == "s2x") && file.Path.StartsWith("data/",StringComparison.Ordinal)) ||
-                    (client == "h1-mod" && file.Path.StartsWith("cdata/",StringComparison.Ordinal)) ||
+                    ((client == "h1-mod" || client == "h2-mod") && file.Path.StartsWith("cdata/",StringComparison.Ordinal)) ||
                     (client == "iw7-mod" && !file.Path.Equals("iw7-mod.exe",StringComparison.OrdinalIgnoreCase));
                 file.Destination = appData
                     ? ".perseus-clients/" + client + "/" + file.Path : file.Path;
