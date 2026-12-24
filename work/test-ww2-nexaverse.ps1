@@ -122,3 +122,58 @@ if($Live) {
     Write-Output ('LIVE: '+$liveServers.Count+' online lobbies; '+(($modes|ForEach-Object {$_.Name+'='+$_.Count}) -join ', '))
 }
 Write-Output ('Fixtures: '+$root)
+
+# Exercise the imported runtime helpers in their original lexical scope, without
+# adding test exports to the shipped Lua or claiming a native match test.
+$runtimeChecks=@'
+local values={ui_lastgame_gamemode='original'}
+local sent={}
+local top={id='lobby_menu'}
+Engine={
+ GetDvarString=function(key) return values[key] end,
+ SetDvarString=function(key,value) values[key]=value; return true end,
+ Exec=function(command) sent[#sent+1]=command end,
+ GetLuiRoot=function() return {flowManager={menuInfoStack={}}} end
+}
+LUI={FlowManager={GetTopMenuInfo=function() return {menu=top} end}}
+assert(not nv_class_editor_in_match() and not nv_vote_context_is_match())
+_G.__nv_vote_in_match=false
+assert(nv_vote_send_chat('/vote mode war'))
+assert(nv_vote_send_chat('/vote war mp_shipment_s2'))
+assert(#sent==0)
+local prev,mode,map=nv_vote_read_saved()
+assert(prev=='original' and mode=='/vote mode war' and map=='/vote war mp_shipment_s2')
+nv_vote_flush_maybe()
+assert(#sent==0)
+top.id='pause_menu'
+assert(nv_class_editor_in_match() and nv_vote_context_is_match())
+nv_vote_flush_maybe()
+assert(#sent==2 and sent[1]=='say /vote mode war' and sent[2]=='say /vote war mp_shipment_s2')
+assert(values.ui_lastgame_gamemode=='original')
+nv_vote_flush_maybe()
+assert(#sent==2) -- no duplicate vote on subsequent polls
+nv_vote_send_chat('/vote mode dom')
+top.id='hub_menu'
+nv_vote_flush_maybe()
+assert(#sent==2 and values.ui_lastgame_gamemode=='original')
+_G.__nv_vote_in_match=true
+nv_vote_send_chat('/vote mode dm')
+assert(sent[3]=='say /vote mode dm')
+local selected=0
+Cac={SetSelectedClassIndex=function(controller,index,location)
+ assert(controller==0 and index==4 and location=='customClasses'); selected=index
+ end, BroadcastCurrentClass=function() end,
+ GetSelectedClassIndex=function(location) return selected end}
+assert(nv_apply_class(0,'customClasses',4) and selected==4)
+Cac.SetSelectedClassIndex=function() error('native failure') end
+assert(not nv_apply_class(0,'customClasses',4))
+Engine.GetChallengeProgress=function() return 3 end
+GetChallengeProgress=function() return 9 end
+assert(nv_camo_progress(0,'ch_camo_test')==9)
+Engine.GetChallengeProgress=function() return 12 end
+assert(nv_camo_progress(0,'ch_camo_test')==12)
+GetChallengeProgress=function() error('unavailable') end
+assert(nv_camo_progress(0,'ch_camo_test')==12)
+'@
+$null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$lua+"`n"+$runtimeChecks)
+Write-Output 'PASS: imported lobby vote deferral/flush/reset, match context detection, class-selection signature/error handling, and camo progress fallback'

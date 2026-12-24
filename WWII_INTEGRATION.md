@@ -1,5 +1,15 @@
 # WWII integration: 1.0.22
 
+## Current upstream and 1.0.28
+
+Use [nexaverse-ww2-updates](https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates) as the upstream source for future WWII updates, as requested. Inspect its feed and compare its resources before importing changes; this is separate from PERSEUS's own launcher release feed. Do not replace PERSEUS with the upstream launcher or silently adopt its account/profile reset behavior.
+
+Imported commit `db70c02fa9152c7cdb2d6c96757da56f728b434a`, source launcher 1.0.23, SHA-256 `9E9B98320EE87E022698DD89A46264CF71BEEC7616D1FD971FA11181847FFF4C` (26,813,440 bytes). The downloaded binary matches its feed metadata and was inspected without running it. Provenance is also recorded in `work/game-assets/ww2-upstream.json`.
+
+The 40-entry S2x manifest and XP script are byte-identical to our current resources; all 638 game-file rows also match. Existing mirrors match. The update replaces the Lua rules, retaining the PERSEUS deployment header. Imported changes include deferred lobby votes, corrected class-selection arguments, selection-only class controls during matches, lobby class editing, division/basic training choices, and camo progress/display hooks. These are supplied upstream behavior, not evidence of server-side acceptance or completed native gameplay validation. Existing profile preservation, browser seed generation and account/pass limitations remain unchanged. The live feed currently returns 19 online entries (18 MP, one Zombies), despite upstream release notes mentioning a twentieth server.
+
+Dedicated feed/Lua/native-browser-model tests and legacy server-filter tests pass. New interpreter fixtures verify vote deferral, one-time flush and hub reset, match-context detection, corrected class selection and native error handling, and camo progress fallback. No live match-entry, class-change, voting or camo UI test has been performed for this update. Users need the updated PERSEUS build and a WWII restart through it to deploy these rules.
+
 This local build imports the WWII client rules from the user-supplied Nexaverse launcher and replaces public-feed discovery with its dedicated Nexaverse feed. The user requested publication of this build after the remaining limitations were reported.
 
 Verified on December 23, 2026:

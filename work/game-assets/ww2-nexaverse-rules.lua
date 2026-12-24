@@ -691,13 +691,13 @@ local nv_vote_map_labels = {
     mp_dunkirk = "Dunkirk", mp_carentan_s2_winter = "Winter Carentan", mp_fuhrerbunker = "Chancellery",
     mp_tank_graveyard_2 = "Excavation", mp_battleship_2 = "USS Texas", mp_airship = "Airship",
     mp_market_garden = "Market Garden", mp_monte_cassino_v2 = "Monte Cassino", mp_canon_farm = "Canon Farm",
-    mp_wolfslair = "Wolf's Lair", mp_sandbox_01 = "Sandbox", mp_wolfslair_free = "Valkyrie Free",
+    mp_wolfslair = "Wolf's Lair", mp_sandbox_01 = "Sandbox",
     mp_raid_cobra = "Operation Breakout", mp_raid_d_day = "War Mode: D-Day", mp_raid_bulge = "War Mode: Bulge",
     mp_raid_aachen = "War Mode: Aachen", mp_raid_dlc2 = "War Mode DLC 2", mp_raid_dlc3 = "War Mode DLC 3",
     mp_raid_dlc4 = "War Mode DLC 4", mp_egypt_02_dogfight = "Egypt Dogfight", mp_mountain_dogfight = "Mountain Dogfight",
 }
 local nv_vote_modes = {
-    { gt = "war", label = "Team Deathmatch", maps = { "mp_forest_01", "mp_battleship_2", "mp_flak_tower", "mp_d_day", "mp_france_village", "mp_market_garden", "mp_dunkirk", "mp_airship", "mp_tank_graveyard_2", "mp_sandbox_01", "mp_wolfslair_free" } },
+    { gt = "war", label = "Team Deathmatch", maps = { "mp_forest_01", "mp_battleship_2", "mp_flak_tower", "mp_d_day", "mp_france_village", "mp_market_garden", "mp_dunkirk", "mp_airship", "mp_tank_graveyard_2", "mp_sandbox_01", "mp_wolfslair" } },
     { gt = "dom", label = "Domination", maps = { "mp_aachen_v2", "mp_london", "mp_flak_tower", "mp_gibraltar_02", "mp_d_day", "mp_shipment_s2", "mp_carentan_s2", "mp_stalingrad", "mp_carentan_s2_winter", "mp_sandbox_01" } },
     { gt = "dm", label = "Free-for-All", maps = { "mp_aachen_v2", "mp_london", "mp_gibraltar_02", "mp_shipment_s2", "mp_carentan_s2", "mp_house", "mp_paris_s2", "mp_flak_tower", "mp_fuhrerbunker", "mp_sandbox_01" } },
     { gt = "conf", label = "Kill Confirmed", maps = { "mp_aachen_v2", "mp_london", "mp_battleship_2", "mp_gibraltar_02", "mp_france_village", "mp_shipment_s2", "mp_prague", "mp_monte_cassino_v2", "mp_fuhrerbunker", "mp_sandbox_01" } },
@@ -731,11 +731,124 @@ local function nv_vote_mode_for(gt)
     return nil
 end
 
-local function nv_vote_send_chat(text)
+-- S2x drops player chat while the lobby screen is open: in the lobby the
+-- client is not in a match, so the say command never reaches the server and
+-- never appears in games.log. S2x cannot create new client dvars, so a lobby
+-- vote is saved in the registered string dvar ui_lastgame_gamemode (it keeps
+-- the old value too and survives the LUI reload at match start). The vote is
+-- sent when the player is in a match, where the server vote rules read the log.
+local nv_vote_store_dvar = "ui_lastgame_gamemode"
+local nv_vote_store_tag = "NV1|"
+
+local function nv_vote_read_raw()
+    if not Engine or type(Engine.GetDvarString) ~= "function" then return nil end
+    local ok, value = pcall(Engine.GetDvarString, nv_vote_store_dvar)
+    if ok and type(value) == "string" then return value end
+    return nil
+end
+
+-- Writes the registered string dvar; a false result means the write failed.
+local function nv_vote_write_raw(value)
+    if not (Engine and type(Engine.SetDvarString) == "function") then return false end
+    local ok, result = pcall(Engine.SetDvarString, nv_vote_store_dvar, tostring(value or ""))
+    return ok and result == true
+end
+
+-- Returns the old dvar value and the saved mode and map vote texts.
+local function nv_vote_read_saved()
+    local raw = nv_vote_read_raw()
+    if type(raw) ~= "string" or string.sub(raw, 1, #nv_vote_store_tag) ~= nv_vote_store_tag then
+        return raw or "", "", ""
+    end
+    local rest = string.sub(raw, #nv_vote_store_tag + 1)
+    local prev, mode_text, map_text = "", "", ""
+    local first = string.find(rest, "|", 1, true)
+    if first then
+        prev = string.sub(rest, 1, first - 1)
+        local tail = string.sub(rest, first + 1)
+        local second = string.find(tail, "|", 1, true)
+        if second then
+            mode_text = string.sub(tail, 1, second - 1)
+            map_text = string.sub(tail, second + 1)
+        else
+            map_text = tail
+        end
+    end
+    return prev, mode_text, map_text
+end
+
+local function nv_vote_write_saved(prev, mode_text, map_text)
+    if (mode_text or "") == "" and (map_text or "") == "" then
+        return nv_vote_write_raw(prev or "")
+    end
+    return nv_vote_write_raw(nv_vote_store_tag .. tostring(prev or "") .. "|" .. tostring(mode_text or "") .. "|" .. tostring(map_text or ""))
+end
+
+-- True only when the vote menu was opened from an in-match menu (pause menu
+-- or the CLASS AND VOTE MENU). The lobby screen opens the same menu, so the
+-- context is recorded when the menu opens.
+local function nv_vote_chat_ready()
+    return _G.__nv_vote_in_match == true
+end
+
+local function nv_vote_context_is_match()
+    local top = nv_top_menu()
+    local id = top and string.lower(tostring(top.id or "")) or ""
+    if id == "" then return false end
+    if string.find(id, "lobby", 1, true) or string.find(id, "hub", 1, true) then return false end
+    return string.find(id, "pause", 1, true) ~= nil or id == "nv_actions_menu"
+end
+
+local function nv_vote_send_now(text)
     if not (Engine and type(Engine.Exec) == "function") then return nil end
     local ok, err = pcall(Engine.Exec, "say " .. text)
     if _G.__nexaverse_debug then nv_log("vote chat: say " .. text .. " -> " .. tostring(ok) .. " " .. tostring(err)) end
     return ok, err
+end
+
+-- Sends the saved lobby votes when the player is in a match.
+local function nv_vote_flush_saved()
+    if not (Engine and type(Engine.Exec) == "function") then return end
+    local prev, mode_text, map_text = nv_vote_read_saved()
+    if mode_text == "" and map_text == "" then return end
+    nv_vote_write_saved(prev, "", "")
+    if mode_text ~= "" then nv_vote_send_now(mode_text) end
+    if map_text ~= "" then nv_vote_send_now(map_text) end
+end
+
+-- The 500 ms poll runs in the frontend and in match menus. Flush only while a
+-- pause menu is on top (it exists only in a match, never on a loading screen);
+-- drop the saved vote when the player is back at the hub.
+local function nv_vote_flush_maybe()
+    local prev, mode_text, map_text = nv_vote_read_saved()
+    if mode_text == "" and map_text == "" then return end
+    local top = nv_top_menu()
+    local id = top and string.lower(tostring(top.id or "")) or ""
+    if id == "hub_menu" then
+        nv_vote_write_saved(prev, "", "")
+        return
+    end
+    if string.find(id, "pause", 1, true) then
+        nv_vote_flush_saved()
+    end
+end
+
+local function nv_vote_send_chat(text)
+    if not (Engine and type(Engine.Exec) == "function") then return nil end
+    if nv_vote_chat_ready() then return nv_vote_send_now(text) end
+    -- Mode votes and map votes use separate slots; a new pick of the same kind
+    -- replaces the older one.
+    local prev, mode_text, map_text = nv_vote_read_saved()
+    if type(text) == "string" and string.find(text, "^/vote%s+mode%s") then
+        mode_text = text
+    else
+        map_text = text
+    end
+    if not nv_vote_write_saved(prev, mode_text, map_text) then
+        return nv_vote_send_now(text)
+    end
+    if _G.__nexaverse_debug then nv_log("vote saved until a match: " .. text) end
+    return true, "saved"
 end
 
 -- Clickable LUI button with raw mouse click handling (same technique as the hub
@@ -821,7 +934,7 @@ local function nv_vote_build_menu(controller)
     local gold = 0xFFD36A
     local offwhite = 0xD8D2C8
     nv_add_text("NvVoteTitle", 100, 50, 1400, 102, 34, gold, LUI.HorizontalAlignment.Left):setText("VOTE FOR THE NEXT MATCH", 0)
-    nv_add_text("NvVoteHelp", 100, 106, 1840, 142, 18, offwhite, LUI.HorizontalAlignment.Left):setText("Click a game mode and a map, or use the D-pad and A. B closes this menu. Your vote is sent right away.", 0)
+    nv_add_text("NvVoteHelp", 100, 106, 1840, 142, 18, offwhite, LUI.HorizontalAlignment.Left):setText("Click a game mode and a map, or use the D-pad and A. B closes this menu. In a match your vote is sent at once. In the lobby it is saved and sent when you are in a match.", 0)
     local mode_header = nv_add_text("NvVoteModeHeader", 100, 150, 760, 184, 22, gold, LUI.HorizontalAlignment.Left)
     mode_header:setText("GAME MODE", 0)
     local map_header = nv_add_text("NvVoteMapHeader", 790, 150, 1300, 184, 22, gold, LUI.HorizontalAlignment.Left)
@@ -881,7 +994,9 @@ local function nv_vote_build_menu(controller)
             local mode_ref = mode
             local button = nv_make_click_button(self, controller, "NvVoteMap_" .. map_id, x1, y1, x1 + 505, y1 + 48, label, function()
                 nv_vote_send_chat("/vote " .. mode_ref.gt .. " " .. map_id)
-                nv_vote_set_status("Vote sent: " .. mode_ref.label .. " on " .. label .. ".")
+                nv_vote_set_status(nv_vote_chat_ready()
+                    and ("Vote sent: " .. mode_ref.label .. " on " .. label .. ".")
+                    or ("Vote saved: " .. mode_ref.label .. " on " .. label .. ". It is sent when you are in a match."))
                 pcall(function() status_label:setText(nv_vote_status_text, 0) end)
             end)
             map_buttons[#map_buttons + 1] = button
@@ -894,7 +1009,9 @@ local function nv_vote_build_menu(controller)
         nv_vote_sel = mode.gt
         _G.__nv_vote_selected = mode.gt
         nv_vote_send_chat("/vote mode " .. mode.gt)
-        nv_vote_set_status("Mode vote sent: " .. mode.label .. ". Pick a map, or close this menu to keep the random map.")
+        nv_vote_set_status(nv_vote_chat_ready()
+            and ("Mode vote sent: " .. mode.label .. ". Pick a map, or close this menu to keep the random map.")
+            or ("Mode vote saved: " .. mode.label .. ". It is sent when you are in a match. Pick a map too if you want."))
         pcall(function() status_label:setText(nv_vote_status_text, 0) end)
         nv_refresh_modes()
         nv_refresh_maps()
@@ -966,6 +1083,8 @@ local function nv_register_vote_menu()
 end
 
 local function nv_open_vote_menu(controller)
+    _G.__nv_vote_in_match = nv_vote_context_is_match()
+    if _G.__nv_vote_in_match then pcall(nv_vote_flush_saved) end
     nv_register_vote_menu()
     if type(ACTIONS) == "table" and type(ACTIONS.OpenMenu) == "function" then
         local ok, err = pcall(ACTIONS.OpenMenu, "nv_vote_menu", false, controller)
@@ -1108,12 +1227,17 @@ local nv_tactical_options = {
     "none", "stun_grenade_mp", "smoke_grenade_mp", "gas_grenade_mp", "signal_flare_mp", "flare_mp", "tabun_gas_mp",
     "tabun_mp", "poison_gas_mp", "no69_mp", "n69_mp", "smoke_mp", "gas_mp", "mk5_gas_mp", "tactical_insert_mp",
 }
-local nv_training_options = {
-    "none", "specialty_class_infantry_enlisted", "specialty_class_airborne_enlisted", "specialty_class_armored_enlisted",
-    "specialty_class_mountain_enlisted", "specialty_class_expeditionary_enlisted", "specialty_class_resistance_enlisted",
+-- Division training (Perk_Slot1) for the class division: the game only accepts a
+-- training that belongs to that division, and the slot must stay filled. These are
+-- the six division bases used in the training item names (division index 0..5).
+local nv_division_training_bases = {
+    "infantry", "airborne", "armored", "mountain", "expeditionary", "resistance",
 }
+local nv_training_tiers = { "enlisted", "expert", "master", "grandmaster" }
+-- Basic training (Perk_Slot2): every basic training in the list. The slot must stay
+-- filled, so "none" is not an option here.
 local nv_basic_options = {
-    "none", "specialty_class_espionage", "specialty_class_launched", "specialty_class_requisitions",
+    "specialty_class_espionage", "specialty_class_launched", "specialty_class_requisitions",
     "specialty_class_saboteur", "specialty_class_clandestine", "specialty_class_blitzkrieg",
     "specialty_class_escalation", "specialty_class_martyrdom", "specialty_class_juggernaut",
     "specialty_class_phantom", "specialty_class_instincts", "specialty_class_rifleman", "specialty_class_hustle",
@@ -1159,46 +1283,58 @@ local function nv_class_list()
 end
 
 -- Makes the chosen class the active class. It applies when the player respawns.
--- The selected class index is read back after each call; when the index does not
--- change, the other call form is tried. A call that went through without error is
--- reported as sent, because the read-back can lag behind the setter.
+-- The game signature is Cac.SetSelectedClassIndex(controller, classIndex, location):
+-- the class index is the second parameter and the class location (for example
+-- "customClasses") is the last one. The result is read back right away.
 local function nv_apply_class(controller, loc, idx)
     if type(Cac) ~= "table" or type(Cac.SetSelectedClassIndex) ~= "function" then return false, "unavailable" end
-    local function selected_now()
-        if type(Cac.GetSelectedClassIndex) ~= "function" then return nil end
-        local ok, value = pcall(Cac.GetSelectedClassIndex, loc)
-        if ok then return value end
-        return nil
+    if controller == nil then controller = 0 end
+    if loc == nil and type(Cac.GetCustomClassLoc) == "function" then
+        local ok, value = pcall(Cac.GetCustomClassLoc, controller)
+        if ok then loc = value end
     end
-    local attempts = {
-        function() return Cac.SetSelectedClassIndex(controller, loc, idx) end,
-        function() return Cac.SetSelectedClassIndex(loc, idx) end,
-    }
-    local err = "failed"
-    local sent = nil
-    for _, fn in ipairs(attempts) do
-        local ok, e = pcall(fn)
-        if ok then
-            pcall(Cac.BroadcastCurrentClass, controller)
-            local now = selected_now()
-            if now == idx or now == nil then return true, "ok" end
-            sent = now
-            err = "selected class index stayed " .. tostring(now)
-        else
-            err = tostring(e)
+    if loc == nil or idx == nil then return false, "no class location" end
+    local ok, err = pcall(Cac.SetSelectedClassIndex, controller, idx, loc)
+    if not ok then return false, tostring(err) end
+    pcall(Cac.BroadcastCurrentClass, controller)
+    if type(Cac.GetSelectedClassIndex) == "function" then
+        local rok, now = pcall(Cac.GetSelectedClassIndex, loc)
+        if rok and now ~= nil and now ~= idx then
+            -- Older builds used (classIndex, location). Try it only when the read-back differs.
+            local ok2 = pcall(Cac.SetSelectedClassIndex, idx, loc)
+            if ok2 then
+                pcall(Cac.BroadcastCurrentClass, controller)
+                rok, now = pcall(Cac.GetSelectedClassIndex, loc)
+            end
+            if rok and now ~= nil and now ~= idx then
+                return false, "selected class index stayed " .. tostring(now)
+            end
         end
     end
-    if sent ~= nil then return true, "sent, read-back " .. tostring(sent) end
-    return false, err
+    return true, "ok"
 end
 
 local nv_class_build_menu
 local nv_class_menu_registered = false
 
+-- True when the menu is opened from the in-match pause menu or its CLASS AND
+-- VOTE MENU. The lobby and hub return false.
+local function nv_class_editor_in_match()
+    local top = nv_top_menu()
+    local id = top and string.lower(tostring(top.id or "")) or ""
+    if id == "" or id == "hub_menu" then return false end
+    if string.find(id, "lobby", 1, true) then return false end
+    return string.find(id, "pause", 1, true) ~= nil or id == "nv_actions_menu"
+end
+
 nv_class_build_menu = function(controller)
     local s = _1080p or 1
     local self = nv_nav_root()
     self.id = "nv_class_menu"
+    -- In a match the menu only selects an existing class (APPLY ON RESPAWN).
+    -- Slot edits save profile data, and the game returns the player to the main
+    -- menu when a loadout edit happens in a live match. Edits stay in the lobby.
+    local in_match = _G.__nv_class_in_match ~= false
     pcall(function() self:playSound("menu_open") end)
     local bg_ok, background = pcall(function()
         return LUI.MenuBuilder.BuildRegisteredType("GenericMenuBackground", { controllerIndex = controller })
@@ -1232,8 +1368,10 @@ nv_class_build_menu = function(controller)
 
     local gold = 0xFFD36A
     local offwhite = 0xD8D2C8
-    nv_add_text("NvClassTitle", 100, 40, 1100, 92, 34, gold, LUI.HorizontalAlignment.Left):setText("CLASS EDITOR", 0)
-    nv_add_text("NvClassHelp", 100, 96, 1840, 130, 18, offwhite, LUI.HorizontalAlignment.Left):setText("Select a class and CHANGE cycles a slot. APPLY ON RESPAWN uses the class. On a gamepad use the D-pad, A and B.", 0)
+    nv_add_text("NvClassTitle", 100, 40, 1100, 92, 34, gold, LUI.HorizontalAlignment.Left):setText(in_match and "CHANGE CLASS" or "CLASS EDITOR", 0)
+    nv_add_text("NvClassHelp", 100, 96, 1840, 130, 18, offwhite, LUI.HorizontalAlignment.Left):setText(in_match
+        and "Pick a class, then choose APPLY ON RESPAWN. To edit class slots, open the lobby and choose EDIT CLASS, or use CREATE A CLASS in the hub. On a gamepad use the D-pad, A and B."
+        or "Select a class and CHANGE cycles a slot. APPLY ON RESPAWN uses the class. On a gamepad use the D-pad, A and B.", 0)
     local status_label = nv_add_text("NvClassStatus", 100, 786, 1840, 832, 22, gold, LUI.HorizontalAlignment.Left)
     local current_label = nv_add_text("NvClassCurrent", 820, 122, 1302, 160, 22, gold, LUI.HorizontalAlignment.Left)
     local function nv_info(id, x1, x2, y)
@@ -1292,6 +1430,10 @@ nv_class_build_menu = function(controller)
     end
 
     local function nv_equip(category, widx, value)
+        if in_match then
+            nv_set_status("Class slots are edited in the lobby with EDIT CLASS, or in the hub with CREATE A CLASS, not in a match.")
+            return false
+        end
         if selected == nil or type(Cac) ~= "table" or type(Cac.EquipItem) ~= "function" then return false end
         local ok = pcall(Cac.EquipItem, c, category, widx, loc, selected, value)
         return ok == true
@@ -1303,11 +1445,78 @@ nv_class_build_menu = function(controller)
         return text
     end
 
-    -- Cycles an item slot to the next option the game accepts. The option lists
-    -- start with "none", so cycling past the last option clears the slot.
+    -- Options for the division training slot of the selected class: the four tiers
+    -- of the class division. The division of the class wins; the division in the
+    -- current training value is used only when it is one of the six divisions.
+    -- The slot must stay filled, so there is no "none" option and the current
+    -- value always stays in the list.
+    local function nv_training_options_for(lo)
+        local options = {}
+        local current = string.lower(tostring(lo and lo.perkGUID1 or ""))
+        local base = nil
+        local division = lo and tonumber(lo.division) or nil
+        if division ~= nil then base = nv_division_training_bases[division + 1] end
+        if not base and type(Cac) == "table" and type(Cac.GetDivisionNameFromIndex) == "function" then
+            local ok, name = pcall(Cac.GetDivisionNameFromIndex, lo and lo.division or 0)
+            if ok and type(name) == "string" then
+                local clean = string.lower((string.gsub(nv_clean_text(name), "%s+", "")))
+                for _, known in ipairs(nv_division_training_bases) do
+                    if clean == known then base = known; break end
+                end
+            end
+        end
+        if not base then
+            local pattern_base = string.match(current, "^specialty_class_(.-)_(enlisted|expert|master|grandmaster)$")
+            if pattern_base then
+                for _, known in ipairs(nv_division_training_bases) do
+                    if pattern_base == known then base = known; break end
+                end
+            end
+        end
+        if base then
+            for _, tier in ipairs(nv_training_tiers) do
+                options[#options + 1] = "specialty_class_" .. base .. "_" .. tier
+            end
+            if current ~= "" and current ~= "none" and current ~= "0x0" then
+                local known = false
+                for _, opt in ipairs(options) do if opt == current then known = true; break end end
+                if not known then options[#options + 1] = current end
+            end
+        end
+        return options
+    end
+
+    -- Options for the basic training slot of the selected class: every basic
+    -- training, never "none". An unusual current value stays in the list.
+    local function nv_basic_options_for(lo)
+        local options = {}
+        for _, opt in ipairs(nv_basic_options) do
+            if opt ~= "none" then options[#options + 1] = opt end
+        end
+        local current = string.lower(tostring(lo and lo.perkGUID4 or ""))
+        if current ~= "" and current ~= "none" and current ~= "0x0" then
+            local known = false
+            for _, opt in ipairs(options) do if opt == current then known = true; break end end
+            if not known then options[#options + 1] = current end
+        end
+        return options
+    end
+
+    -- Cycles an item slot to the next option the game accepts. Weapon,
+    -- attachment, lethal and tactical lists start with "none", so cycling past
+    -- the last option clears the slot. The training lists never clear the slot.
     local function nv_cycle_equip(category, widx, field, options)
         local e = nv_entry_for(selected)
         if not e then return end
+        if type(options) == "function" then
+            local ok, built = pcall(options, e.lo)
+            if not ok or type(built) ~= "table" or #built == 0 then
+                nv_refresh()
+                nv_set_status("No training option is available for this class.")
+                return
+            end
+            options = built
+        end
         local current = nv_norm_slot(e.lo[field])
         local start = 1
         for i, opt in ipairs(options) do
@@ -1403,7 +1612,9 @@ nv_class_build_menu = function(controller)
     -- the last option clears the slot. Every change is saved at once through
     -- Cac.EquipItem. One CHANGE button per slot keeps the menu at 36
     -- GenericButtons (20 classes, 14 CHANGE, APPLY, CLOSE); 39 or more crashed
-    -- the game client in live tests.
+    -- the game client in live tests. In a match the buttons are not built at
+    -- all: the game boots the player to the main menu on a loadout edit.
+    if not in_match then
     local nv_edit_specs = {
         { id = "NvClassPrimaryChange", x1 = 1100, y1 = 213, x2 = 1250, y2 = 247, text = "CHANGE",
           action = function() nv_cycle_weapon("Primary", "primaryGUID", nv_primary_weapons) end },
@@ -1427,12 +1638,14 @@ nv_class_build_menu = function(controller)
     end
     nv_add_edit("NvClassLethalChange", 212, "Lethal", 0, "lethalGUID", nv_lethal_options)
     nv_add_edit("NvClassTacticalChange", 260, "Tactical", 0, "tacticalGUID", nv_tactical_options)
-    nv_add_edit("NvClassBasicChange", 308, "Perk_Slot2", 0, "perkGUID4", nv_basic_options)
-    nv_add_edit("NvClassTrainingChange", 356, "Perk_Slot1", 0, "perkGUID1", nv_training_options)
-    for _, spec in ipairs(nv_edit_specs) do
+    nv_add_edit("NvClassBasicChange", 308, "Perk_Slot2", 0, "perkGUID4", nv_basic_options_for)
+    nv_add_edit("NvClassTrainingChange", 356, "Perk_Slot1", 0, "perkGUID1", nv_training_options_for)
+        for _, spec in ipairs(nv_edit_specs) do
         local button = nv_make_click_button(self, controller, spec.id, spec.x1, spec.y1, spec.x2, spec.y2, spec.text, spec.action)
         change_entries[#change_entries + 1] = { button = button, x1 = spec.x1, y1 = spec.y1, x2 = spec.x2, y2 = spec.y2 }
     end
+    end
+
     nv_refresh()
 
     local apply_ok, apply_b = pcall(nv_make_click_button, self, controller, "NvClassApply", 100, 720, 460, 772, "APPLY ON RESPAWN", function()
@@ -1520,6 +1733,7 @@ local function nv_register_class_menu()
 end
 
 local function nv_open_class_editor(controller)
+    _G.__nv_class_in_match = nv_class_editor_in_match()
     nv_register_class_menu()
     if type(ACTIONS) == "table" and type(ACTIONS.OpenMenu) == "function" then
         local ok, err = pcall(ACTIONS.OpenMenu, "nv_class_menu", false, controller)
@@ -1617,14 +1831,27 @@ local function nv_camo_info(ref)
     return map[ref]
 end
 
+-- Raw challenge progress for a camo challenge. The engine getter and the global
+-- helper return the same counter; a zero or missing value from one of them must
+-- not hide real progress, so the larger value wins. The game's tracked stats stay
+-- untouched; only the shown targets are lower.
 local function nv_camo_progress(controller, ref)
-    local fn = Engine and Engine.GetChallengeProgress
-    if type(fn) ~= "function" then return 0 end
     if controller == nil then controller = 0 end
-    local ok, value = pcall(fn, controller, ref)
-    local n = ok and tonumber(value) or nil
-    if n == nil or n < 0 then return 0 end
-    return n
+    local best = nil
+    local engine_fn = Engine and Engine.GetChallengeProgress
+    if type(engine_fn) == "function" then
+        local ok, value = pcall(engine_fn, controller, ref)
+        local n = ok and tonumber(value) or nil
+        if n and n >= 0 then best = n end
+    end
+    local helper_fn = rawget(_G, "GetChallengeProgress")
+    if type(helper_fn) == "function" then
+        local ok, value = pcall(helper_fn, controller, ref)
+        local n = ok and tonumber(value) or nil
+        if n and n >= 0 and (best == nil or n > best) then best = n end
+    end
+    if best == nil then return 0 end
+    return best
 end
 
 local function nv_camo_state(info, controller)
@@ -1956,56 +2183,104 @@ local function nv_install_camo_rules()
             return raw_get_target(ref, tier, ...)
         end
     end
+    -- Fills the display fields for one camo challenge row: lower target, capped
+    -- progress, reduced tier and the description number. Other challenges pass through.
+    local function nv_camo_apply_data(data, controller, ref)
+        if type(data) ~= "table" or type(ref) ~= "string" or not nv_camo_is_ref(ref) then return data end
+        local info = nv_camo_info(ref)
+        if not info then return data end
+        local state, progress = nv_camo_state(info, controller)
+        local n = info.numTiers
+        local completed = state > n
+        local tier = state
+        if tier > n then tier = n end
+        if tier < 1 then tier = 1 end
+        local target = info.reduced[tier]
+        local shown = progress
+        if shown > target then shown = target end
+        if completed then shown = target end
+        local raw_state = 1
+        for i = 1, n do
+            if progress >= info.targets[i] then raw_state = i + 1 end
+        end
+        local raw_tier = raw_state
+        if raw_tier > n then raw_tier = n end
+        if raw_tier < 1 then raw_tier = 1 end
+        data.Ref = ref
+        data.NumTiers = n
+        data.ActiveTier = tier
+        data.Progress = shown
+        data.MaxProgress = target
+        data.Completed = completed
+        if completed then
+            data.PercentProgress = 100
+        elseif target > 0 and shown > 0 then
+            data.PercentProgress = math.floor(shown * 100 / target)
+            if data.PercentProgress > 99 then data.PercentProgress = 99 end
+        else
+            data.PercentProgress = 0
+        end
+        data.ProgressText = tostring(shown) .. " / " .. tostring(target)
+        if type(data.Desc) == "string" and info.targets[raw_tier] and info.targets[raw_tier] ~= target then
+            local pattern = "%f[%d]" .. tostring(info.targets[raw_tier]) .. "%f[%D]"
+            local replaced, count = string.gsub(data.Desc, pattern, tostring(target), 1)
+            if count > 0 then data.Desc = replaced end
+        end
+        return data
+    end
     if raw_get_data then
         GetChallengeData = function(controller, ref, ...)
             local data = raw_get_data(controller, ref, ...)
-            if type(data) == "table" and nv_camo_is_ref(ref) then
-                local info = nv_camo_info(ref)
-                if info then
-                    local state, progress = nv_camo_state(info, controller)
-                    local n = info.numTiers
-                    local completed = state > n
-                    local tier = state
-                    if tier > n then tier = n end
-                    if tier < 1 then tier = 1 end
-                    local target = info.reduced[tier]
-                    local shown = progress
-                    if shown > target then shown = target end
-                    if completed then shown = target end
-                    local raw_state = 1
-                    for i = 1, n do
-                        if progress >= info.targets[i] then raw_state = i + 1 end
-                    end
-                    local raw_tier = raw_state
-                    if raw_tier > n then raw_tier = n end
-                    if raw_tier < 1 then raw_tier = 1 end
-                    data.Ref = ref
-                    data.NumTiers = n
-                    data.ActiveTier = tier
-                    data.Progress = shown
-                    data.MaxProgress = target
-                    data.Completed = completed
-                    if completed then
-                        data.PercentProgress = 100
-                    elseif target > 0 and shown > 0 then
-                        data.PercentProgress = math.floor(shown * 100 / target)
-                        if data.PercentProgress > 99 then data.PercentProgress = 99 end
-                    else
-                        data.PercentProgress = 0
-                    end
-                    data.ProgressText = tostring(shown) .. " / " .. tostring(target)
-                    if type(data.Desc) == "string" and info.targets[raw_tier] and info.targets[raw_tier] ~= target then
-                        local pattern = "%f[%d]" .. tostring(info.targets[raw_tier]) .. "%f[%D]"
-                        local replaced, count = string.gsub(data.Desc, pattern, tostring(target), 1)
-                        if count > 0 then data.Desc = replaced end
+            return nv_camo_apply_data(data, controller, ref)
+        end
+    end
+    -- The camo list and the other challenge helpers use their own copies of the
+    -- challenge rows. Wrap them too, so every screen shows the lower target and
+    -- the real tracked progress of the challenge.
+    local raw_get_all_data = raw_global("GetChallengesData")
+    if raw_get_all_data then
+        GetChallengesData = function(controller, refs, ...)
+            local result = raw_get_all_data(controller, refs, ...)
+            if type(result) == "table" then
+                for i, entry in ipairs(result) do
+                    if type(entry) == "table" then
+                        local ref = entry.Ref or entry.ref
+                        if type(ref) ~= "string" and type(refs) == "table" and type(refs[i]) == "string" then ref = refs[i] end
+                        if type(ref) == "string" then nv_camo_apply_data(entry, controller, ref) end
                     end
                 end
             end
-            return data
+            return result
         end
     end
-    local function nv_camo_category(category)
-        return category == "Primary_Camo" or category == "Secondary_Camo"
+    local raw_get_override_data = raw_global("GetChallengeDataOverrideTargetAndProgress")
+    if raw_get_override_data then
+        GetChallengeDataOverrideTargetAndProgress = function(controller, ref, ...)
+            local result = { raw_get_override_data(controller, ref, ...) }
+            if type(result[1]) == "table" then
+                local target_ref = result[1].Ref
+                if type(target_ref) ~= "string" then target_ref = ref end
+                nv_camo_apply_data(result[1], controller, target_ref)
+            end
+            local unpack_fn = unpack or table.unpack
+            return unpack_fn(result)
+        end
+    end
+    local raw_get_progress_target = raw_global("GetChallengeProgressTarget")
+    if raw_get_progress_target then
+        GetChallengeProgressTarget = function(controller, ref, tier, ...)
+            local target = raw_get_progress_target(controller, ref, tier, ...)
+            if type(target) == "number" and nv_camo_is_ref(ref) then
+                local info = nv_camo_info(ref)
+                if info then
+                    local t = tonumber(tier) or 1
+                    if t < 1 then t = 1 end
+                    if t > info.numTiers then t = info.numTiers end
+                    return info.reduced[t]
+                end
+            end
+            return target
+        end
     end
     if type(raw_engine_lock) == "function" then
         Engine.GetItemLockState = function(controller, ...)
@@ -2017,10 +2292,11 @@ local function nv_install_camo_rules()
     if type(Customization) == "table" and type(Customization.GetLockState) == "function" then
         local raw_lock_state = Customization.GetLockState
         Customization.GetLockState = function(controller, category, weapon_class, ref, guid, ...)
-            if nv_camo_category(category) then
-                local item = nv_camo_find_unlocked_item(controller, { weapon_class, ref, guid, ... })
-                if item then return "Unlocked", nv_camo_unlocked_state end
-            end
+            -- The camo can arrive under different category names. The resolver only
+            -- matches real camo item IDs, GUIDs and weapon name hints, so all other
+            -- items fall through to the stock lock check unchanged.
+            local ok, item = pcall(nv_camo_find_unlocked_item, controller, { weapon_class, ref, guid, ... })
+            if ok and item then return "Unlocked", nv_camo_unlocked_state end
             return raw_lock_state(controller, category, weapon_class, ref, guid, ...)
         end
     end
@@ -2036,8 +2312,9 @@ local function nv_install_camo_rules()
         if type(Cac.PushLootDataToDataModel) == "function" then
             local raw_push = Cac.PushLootDataToDataModel
             Cac.PushLootDataToDataModel = function(category, item, model, controller, ...)
-                if nv_camo_category(category) and type(item) == "table" then
-                    if nv_camo_find_unlocked_item(controller, { item, model }) then
+                if type(item) == "table" then
+                    local ok, found = pcall(nv_camo_find_unlocked_item, controller, { item, model })
+                    if ok and found then
                         item.lockState = "Unlocked"
                         item.lockStatus = nv_camo_unlocked_state
                     end
@@ -2326,10 +2603,13 @@ local function nv_add_lobby_vote(page, controller)
     desc:setRGBFromInt(0xD8D2C8, 0)
     desc:setHorizontalAlignment(LUI.HorizontalAlignment.Left)
     desc:setVerticalAlignment(LUI.VerticalAlignment.Middle)
-    desc:setText("Pick the next game mode and map. On a gamepad, press X or Y.", 0)
+    desc:setText("Pick the next game mode and map. On a gamepad, press X or Y. EDIT CLASS opens your class editor.", 0)
     page:addElement(desc)
     nv_make_click_button(page, controller, "NvLobbyVoteButton", 1250, 400, 1750, 452, "VOTE NEXT MATCH", function()
         nv_open_vote_menu(controller)
+    end)
+    nv_make_click_button(page, controller, "NvLobbyEditClassButton", 1250, 460, 1750, 512, "EDIT CLASS", function()
+        nv_open_class_editor(controller)
     end)
     pcall(function()
         if page.__nv_lobby_gamepad then return end
@@ -2445,6 +2725,7 @@ local function nv_poll_quick_access()
     pcall(nv_force_unlock_off)
     pcall(nv_force_loot_rarity)
     pcall(nv_update_xp_scale)
+    pcall(nv_vote_flush_maybe)
     if _G.__nexaverse_debug then
         local tid = top and tostring(top.id) or "nil"
         local ttype = top and type(top) or "nil"
@@ -2653,6 +2934,8 @@ do
                 if not pause then pause = nv_top_menu() end
                 if _G.__nexaverse_debug then nv_log("pause target=" .. tostring(pause) .. " type=" .. type(pause)) end
                 if pause then
+                    -- The pause menu only exists in a match: send saved lobby votes now.
+                    pcall(nv_vote_flush_saved)
                     local pause_controller = Engine and type(Engine.GetFirstActiveController) == "function" and Engine.GetFirstActiveController() or 0
                     local pause_ok, pause_err = pcall(nv_add_pause_actions, pause, pause_controller)
                     if not pause_ok then nv_log("pause actions error: " .. tostring(pause_err)) end
