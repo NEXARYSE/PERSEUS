@@ -14,8 +14,10 @@
 -- the prestige name tag ([P1] to [P9], [MP] at Master Prestige), the Master
 -- Prestige badge, the prestige report chat line that unlocks the reserved slot
 -- at prestige 5, bonus supply drop crates at the end of each completed
--- Multiplayer match (1 crate per prestige level), anti-cheat rules and the
--- Perseus welcome message with the Discord link.
+-- Multiplayer match (1 crate per prestige level), weapon prestige rewards
+-- (2 crates per weapon prestige level), division prestige rewards (3 crates
+-- per division prestige level), anti-cheat rules and the Perseus welcome
+-- message with the Discord link.
 if _G.__nexaverse_rules_loaded then return end
 _G.__nexaverse_rules_loaded = true
 
@@ -981,15 +983,14 @@ local function nv_roll_supply_drop()
     end
     return 2
 end
-local function nv_grant_prestige_drops(prestige)
+local function nv_give_supply_drops(count, label)
     if not (Engine and type(Engine.Exec) == "function") then return false end
-    if not prestige or prestige < 1 then return false end
-    local max = nv_master_prestige_level()
-    if prestige > max then prestige = max end
-    prestige = math.floor(prestige)
+    if not count or count < 1 then return false end
+    count = math.floor(count)
+    if count > 40 then count = 40 end
     local counts = {}
     local order = {}
-    for i = 1, prestige do
+    for i = 1, count do
         local id = nv_roll_supply_drop()
         if not counts[id] then
             counts[id] = 0
@@ -997,13 +998,20 @@ local function nv_grant_prestige_drops(prestige)
         end
         counts[id] = counts[id] + 1
     end
+    label = tostring(label or "prestige")
     local okAll = true
     for _, id in ipairs(order) do
         local ok = pcall(Engine.Exec, "giveItem " .. tostring(id) .. " " .. tostring(counts[id]))
         if not ok then okAll = false end
-        nv_log("prestige supply drop: giveItem " .. tostring(id) .. " " .. tostring(counts[id]) .. " -> " .. tostring(ok))
+        nv_log(label .. " supply drop: giveItem " .. tostring(id) .. " " .. tostring(counts[id]) .. " -> " .. tostring(ok))
     end
     return okAll
+end
+local function nv_grant_prestige_drops(prestige)
+    if not prestige or prestige < 1 then return false end
+    local max = nv_master_prestige_level()
+    if prestige > max then prestige = max end
+    return nv_give_supply_drops(prestige, "prestige")
 end
 local function nv_on_match_end_reward(report)
     if not report then return end
@@ -1046,6 +1054,204 @@ local function nv_install_match_end_hook()
     builders["aar_menu"] = wrapped
 end
 pcall(nv_install_match_end_hook)
+
+-- Weapon and division prestige rewards: when a weapon or division prestige
+-- succeeds, give extra supply drop crates at once. The wrapper saves the
+-- prestige level before the real Cac call and reads it again after the call,
+-- so a refused or failed prestige gives no reward. The real return values pass
+-- through unchanged, and wrapping by identity makes a UI reload safe.
+local nv_weapon_prestige_reward = 2
+local nv_division_prestige_reward = 3
+local function nv_weapon_prestige_level(name)
+    if type(name) ~= "string" then return nil, nil end
+    if type(Cac) ~= "table" or type(Cac.GetWeaponPrestigeLevelStat) ~= "function" then return nil, nil end
+    local candidates = { name }
+    if type(Cac.GetWeaponNameFromLootGuid) == "function" then
+        local ok, mapped = pcall(Cac.GetWeaponNameFromLootGuid, name)
+        if ok and type(mapped) == "string" and mapped ~= name then candidates[#candidates + 1] = mapped end
+    end
+    if type(Cac.GetWeaponNameFromLootName) == "function" then
+        local ok, mapped = pcall(Cac.GetWeaponNameFromLootName, name)
+        if ok and type(mapped) == "string" and mapped ~= name then candidates[#candidates + 1] = mapped end
+    end
+    for _, candidate in ipairs(candidates) do
+        local ok, value = pcall(Cac.GetWeaponPrestigeLevelStat, candidate)
+        local level = ok and tonumber(value) or nil
+        if level ~= nil then return candidate, level end
+    end
+    return nil, nil
+end
+local function nv_weapon_level_from_arg(arg)
+    if type(arg) == "string" then return nv_weapon_prestige_level(arg) end
+    if type(arg) == "table" then
+        for _, key in ipairs({ "name", "weaponName", "weapon", "lootGuid", "guid", "assetName" }) do
+            local name, level = nv_weapon_prestige_level(arg[key])
+            if name then return name, level end
+        end
+        return nil, nil
+    end
+    if type(arg) == "number" and type(Cac) == "table" then
+        for _, key in ipairs({ "GetWeaponName", "GetWeaponNameFromIndex" }) do
+            local fn = Cac[key]
+            if type(fn) == "function" then
+                local ok, mapped = pcall(fn, arg)
+                if ok then
+                    local name, level = nv_weapon_prestige_level(mapped)
+                    if name then return name, level end
+                end
+            end
+        end
+    end
+    return nil, nil
+end
+local function nv_snapshot_weapon_prestige(...)
+    local snap = {}
+    local seen = {}
+    for i = 1, select("#", ...) do
+        local name, level = nv_weapon_level_from_arg(select(i, ...))
+        if name and level ~= nil and not seen[name] then
+            seen[name] = true
+            snap[#snap + 1] = { name = name, level = level }
+        end
+    end
+    return snap
+end
+local function nv_apply_weapon_prestige_reward(snap)
+    if type(snap) ~= "table" then return end
+    local crates = 0
+    for _, entry in ipairs(snap) do
+        local _, now = nv_weapon_prestige_level(entry.name)
+        if now and now > entry.level then
+            local gain = (now - entry.level) * nv_weapon_prestige_reward
+            crates = crates + gain
+            nv_log("weapon prestige reward: " .. tostring(entry.name) .. " prestige " .. tostring(entry.level)
+                .. " -> " .. tostring(now) .. " (+" .. tostring(gain) .. " crates)")
+        end
+    end
+    if crates > 0 then
+        local ok = nv_give_supply_drops(crates, "weapon prestige")
+        nv_log("weapon prestige reward: " .. tostring(crates) .. " crates -> " .. tostring(ok))
+    end
+end
+local function nv_division_prestige_level(name)
+    if type(name) ~= "string" then return nil, nil end
+    if type(Cac) ~= "table" or type(Cac.GetDivisionPrestigeLevelStat) ~= "function" then return nil, nil end
+    local ok, value = pcall(Cac.GetDivisionPrestigeLevelStat, name)
+    local level = ok and tonumber(value) or nil
+    if level == nil then return nil, nil end
+    return name, level
+end
+local function nv_division_level_from_arg(arg)
+    local names = {}
+    if type(arg) == "string" then
+        names[1] = arg
+    elseif type(arg) == "table" then
+        for _, key in ipairs({ "name", "divisionName", "division" }) do
+            local value = arg[key]
+            if type(value) == "string" then
+                names[#names + 1] = value
+            elseif type(value) == "number" and type(Cac) == "table" and type(Cac.GetDivisionNameFromIndex) == "function" then
+                local ok, mapped = pcall(Cac.GetDivisionNameFromIndex, value)
+                if ok and type(mapped) == "string" then names[#names + 1] = mapped end
+            end
+        end
+    elseif type(arg) == "number" and type(Cac) == "table" and type(Cac.GetDivisionNameFromIndex) == "function" then
+        local ok, mapped = pcall(Cac.GetDivisionNameFromIndex, arg)
+        if ok and type(mapped) == "string" then names[1] = mapped end
+    end
+    for _, name in ipairs(names) do
+        local found, level = nv_division_prestige_level(name)
+        if found then return found, level end
+    end
+    return nil, nil
+end
+local function nv_snapshot_division_prestige(...)
+    local snap = {}
+    local seen = {}
+    local function add(name, level)
+        if name and level ~= nil and not seen[name] then
+            seen[name] = true
+            snap[#snap + 1] = { name = name, level = level }
+        end
+    end
+    for i = 1, select("#", ...) do
+        add(nv_division_level_from_arg(select(i, ...)))
+    end
+    -- Also read every division by index. Some game menus call PrestigeDivision
+    -- for the selected division, so the arguments alone may not hold its name.
+    if type(Cac) == "table" and type(Cac.GetDivisionNameFromIndex) == "function" then
+        for index = 0, 15 do
+            local ok, mapped = pcall(Cac.GetDivisionNameFromIndex, index)
+            if ok and type(mapped) == "string" then
+                add(nv_division_prestige_level(mapped))
+            end
+        end
+    end
+    return snap
+end
+local function nv_apply_division_prestige_reward(snap)
+    if type(snap) ~= "table" then return end
+    local crates = 0
+    for _, entry in ipairs(snap) do
+        local _, now = nv_division_prestige_level(entry.name)
+        if now and now > entry.level then
+            local gain = (now - entry.level) * nv_division_prestige_reward
+            crates = crates + gain
+            nv_log("division prestige reward: " .. tostring(entry.name) .. " prestige " .. tostring(entry.level)
+                .. " -> " .. tostring(now) .. " (+" .. tostring(gain) .. " crates)")
+        end
+    end
+    if crates > 0 then
+        local ok = nv_give_supply_drops(crates, "division prestige")
+        nv_log("division prestige reward: " .. tostring(crates) .. " crates -> " .. tostring(ok))
+    end
+end
+local nv_prestige_wrappers = setmetatable({}, { __mode = "k" })
+local nv_prestige_wrapper_fns = setmetatable({}, { __mode = "k" })
+local function nv_install_prestige_hooks()
+    if type(Cac) ~= "table" then return end
+    local state = nv_prestige_wrappers[Cac]
+    if not state then
+        state = {}
+        nv_prestige_wrappers[Cac] = state
+    end
+    local weapon_orig = Cac.PrestigeWeapon
+    if type(weapon_orig) == "function" and state.weapon ~= weapon_orig then
+        if nv_prestige_wrapper_fns[weapon_orig] then
+            -- A reload put one of our own wrappers back: do not wrap it again.
+            state.weapon = weapon_orig
+            Cac.PrestigeWeapon = weapon_orig
+        else
+            local function wrapped_weapon(...)
+                local snap = nv_snapshot_weapon_prestige(...)
+                local a, b, c, d, e = weapon_orig(...)
+                pcall(nv_apply_weapon_prestige_reward, snap)
+                return a, b, c, d, e
+            end
+            nv_prestige_wrapper_fns[wrapped_weapon] = true
+            state.weapon = wrapped_weapon
+            Cac.PrestigeWeapon = wrapped_weapon
+        end
+    end
+    local division_orig = Cac.PrestigeDivision
+    if type(division_orig) == "function" and state.division ~= division_orig then
+        if nv_prestige_wrapper_fns[division_orig] then
+            state.division = division_orig
+            Cac.PrestigeDivision = division_orig
+        else
+            local function wrapped_division(...)
+                local snap = nv_snapshot_division_prestige(...)
+                local a, b, c, d, e = division_orig(...)
+                pcall(nv_apply_division_prestige_reward, snap)
+                return a, b, c, d, e
+            end
+            nv_prestige_wrapper_fns[wrapped_division] = true
+            state.division = wrapped_division
+            Cac.PrestigeDivision = wrapped_division
+        end
+    end
+end
+pcall(nv_install_prestige_hooks)
 
 -- Sends the saved lobby votes when the player is in a match.
 local function nv_vote_flush_saved()
@@ -2971,6 +3177,7 @@ local function nv_poll_quick_access()
     pcall(nv_update_xp_scale)
     pcall(nv_update_prestige_report)
     pcall(nv_install_match_end_hook)
+    pcall(nv_install_prestige_hooks)
     pcall(nv_vote_flush_maybe)
     if _G.__nexaverse_debug then
         local tid = top and tostring(top.id) or "nil"

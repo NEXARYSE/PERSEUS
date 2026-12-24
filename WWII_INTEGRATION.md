@@ -1,5 +1,23 @@
 # WWII integration: 1.0.22
 
+## Integration direction confirmed
+
+The user selected keeping WWII inside PERSEUS instead of opening the complete upstream launcher in a separate window. Do not introduce a launcher handoff or claim full upstream parity from imported runtime scripts.
+
+Inspection of the exact 1.0.25 executable and HOW-TO-JOIN release asset confirms additional launcher behavior: Discord membership/timeout checks, OAuth refresh-token handling, a name/IP-bound join pass and profile migration/checks. The upstream documentation requires membership in its Nexaverse Discord server (invite `Uyf7dde4s`), distinct from PERSEUS's configured community invite. PERSEUS's existing Discord identity display does not retain access/refresh tokens and cannot supply this gate flow as-is. No OAuth credentials were read or submitted during inspection.
+
+The release embeds `http://194.156.89.66:27080` as GateUrl. Its join-pass method posts a JSON token/name request to `/v1/pass`. A credential-free HTTPS request to the same host/port failed SSL establishment on this workstation. Do not send Discord bearer tokens over the unencrypted gate or manufacture a pass, membership, match count or reservation. Completing the account integration requires a working HTTPS gate and the provider's authentication contract (supported OAuth application, required scopes, refresh/revocation handling and response schema). Merely displaying a Discord-linked ID is insufficient. Existing account-gate limitations remain explicit; 1.0.30 is a tested runtime-rule update, not a complete copy of the upstream launcher.
+
+## Latest import: 1.0.30
+
+Imported the user-requested [upstream 1.0.25 release](https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates/releases/tag/v1.0.25). Its tag resolves to `9a4c92a31d5f9a2c8902819fc895b3b2fdf8565b`, the same commit as the previous import, but its release executable differs. Downloaded the exact tagged release asset rather than assuming that commit's repository binary was the new version. Source executable SHA-256 `9275F31C304A78C52C604FA476C08FFEB1CC2BC5D8D7757DADDB091DE065BF38`, 26,834,944 bytes, verified against the release's latest.json. It was not executed. Provenance records its release and artifact URLs.
+
+The Lua import adds observed weapon-prestige and division-prestige increase rewards (2 and 3 crates per level gained respectively). It snapshots stats around the original Cac function and rechecks them before issuing giveItem commands. It uses function-identity wrappers and caps each grant at 40 crates. The native S2x manifest and XP script are byte-identical; all 638 game-file rows and mirrors match. Profiles and account integration are unchanged. Upstream's server match limits are outside this launcher/runtime update; no remote server settings were modified.
+
+Windows build/full self-test, WWII interpreter/native-browser-model/live-feed tests and legacy filters pass. New tests exercise observed increments, unchanged/refused actions, native errors, native return positions, duplicate metadata arguments, the grant cap and restored-wrapper idempotence. These do not verify live inventory changes, prestige operations in a native game, reserved-slot access or completed matches. Existing join-pass and post-match duplicate-grant limitations remain. Live feed: 19 online entries (18 MP, one Zombies).
+
+Local artifact: `outputs/PERSEUS-1.0.30/PERSEUS.exe`, SHA-256 `050704A35F99EEDA8EC9C27B301032BBFD969825B84923AC8C947AB428A865E3`. Published through the PERSEUS GitHub release feed as `v1.0.30`. Restart WWII through the updated launcher to deploy these rules.
+
 ## Latest import: 1.0.29
 
 Source: upstream commit `9a4c92a31d5f9a2c8902819fc895b3b2fdf8565b`, launcher 1.0.24/build 9 (26,825,216 bytes), feed-verified SHA-256 `872A1D0305605395152D1CC87A5D73790605B15C7AAADC784E43ECC4790F7C27`. Downloaded and inspected without executing that launcher. `ww2-upstream.json` now pins this revision. The native S2x manifest and XP script remain byte-identical, all 638 game-file rows match, and both mirror URLs match.

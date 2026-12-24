@@ -262,3 +262,51 @@ assert(LUI.MenuBuilder.m_types_build.aar_menu().marker=='replaced')
 $prestigeLua=[string]$rules.Invoke($null,[object[]]@([string]'NEXARYSE',$servers.PSObject.BaseObject))
 $null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$prestigeLua+"`n"+$prestigeChecks)
 Write-Output 'PASS: prestige name injection/tags/UTF-8 limit, bounded report retries and Zombies exclusion, reward eligibility/quantity guards, AAR hook preservation/reinstallation; command dispatch only, not server acceptance or inventory verification'
+
+$equipmentPrestigeChecks=@'
+local commands={}
+Engine={Exec=function(command) commands[#commands+1]=command end}
+math.random=function() return 1 end
+local weapons={rifle=1}
+local divisions={infantry=0}
+Cac={
+ GetWeaponPrestigeLevelStat=function(name) return weapons[name] end,
+ GetDivisionPrestigeLevelStat=function(name) return divisions[name] end,
+ GetDivisionNameFromIndex=function(index) if index==0 then return 'infantry' end end,
+ PrestigeWeapon=function(controller,name) weapons[name]=weapons[name]+1; return true,nil,'native' end,
+ PrestigeDivision=function() divisions.infantry=divisions.infantry+1; return 'division-result' end
+}
+nv_install_prestige_hooks()
+local weaponWrapper=Cac.PrestigeWeapon
+local divisionWrapper=Cac.PrestigeDivision
+nv_install_prestige_hooks()
+assert(Cac.PrestigeWeapon==weaponWrapper and Cac.PrestigeDivision==divisionWrapper)
+local a,b,c=Cac.PrestigeWeapon(0,'rifle')
+assert(a==true and b==nil and c=='native' and commands[1]=='giveItem 2 2')
+assert(Cac.PrestigeDivision()=='division-result' and commands[2]=='giveItem 2 3')
+-- A refused action with unchanged stats must not give a reward.
+Cac.PrestigeWeapon=function() return false,'refused' end
+nv_install_prestige_hooks()
+local ok,reason=Cac.PrestigeWeapon(0,'rifle')
+assert(ok==false and reason=='refused' and #commands==2)
+-- Native errors propagate, with no reward.
+Cac.PrestigeWeapon=function() error('native failure') end
+nv_install_prestige_hooks()
+assert(not pcall(Cac.PrestigeWeapon,0,'rifle') and #commands==2)
+-- Unknown metadata is safe and duplicate arguments count the weapon once.
+local snapshot=nv_snapshot_weapon_prestige('rifle','rifle',{weapon='rifle'},'unknown')
+assert(#snapshot==1)
+weapons.rifle=weapons.rifle+2
+nv_apply_weapon_prestige_reward(snapshot)
+assert(commands[3]=='giveItem 2 4')
+assert(nv_give_supply_drops(100,'test') and commands[4]=='giveItem 2 40')
+assert(not nv_give_supply_drops(0,'test') and #commands==4)
+-- A previously installed wrapper restored by a UI reload is not wrapped twice.
+Cac.PrestigeWeapon=weaponWrapper
+nv_install_prestige_hooks()
+assert(Cac.PrestigeWeapon==weaponWrapper)
+Cac.PrestigeWeapon(0,'rifle')
+assert(#commands==5 and commands[5]=='giveItem 2 2')
+'@
+$null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$prestigeLua+"`n"+$equipmentPrestigeChecks)
+Write-Output 'PASS: weapon/division prestige deltas, unchanged/native-error exclusions, native return values, duplicate arguments, crate cap, and hook reload/idempotence; command dispatch only'
