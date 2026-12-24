@@ -9,6 +9,7 @@ off()
 playerstats=setmetatable({}, {__index=function(_,k)
 if k=="setunlockall" then return function() return off() end end
 if k=="getunlockall" then return function() return false end end
+if k=="setlevel" or k=="setprestige" then return function() end end
 local v=p[k]
 if type(v)=="function" then return function(_,...) return v(p,...) end end
 return v
@@ -17,28 +18,31 @@ Engine.SetDvarBool=function(k,v,...)
 if keys[type(k)=="string" and k:lower() or ""] then v=false end
 return setbool(k,v,...)
 end
-LUI.MenuBuilder.registerType("stats_menu", function(a1)
-local menu = LUI.MenuTemplate.new(a1, {
-menu_title = Engine.ToUpperCase(Engine.Localize("@LUA_MENU_STATS")),
-menu_width = luiglobals.GenericMenuDims.OptionMenuWidth
-})
-createdivider(menu, "Level Options")
-prestigeeditbutton(menu, function(value)
-Engine.SetPlayerData(0, CoD.StatsGroup.Ranked, "prestige", tonumber(value))
+local function stats(t)
+return t=="@LUA_MENU_STATS" or type(t)=="string" and t:lower()==Engine.Localize("@LUA_MENU_STATS"):lower()
+end
+local function hide(b)
+local a=b and b.AddButton
+if a then b.AddButton=function(m,t,...)
+if not stats(t) then return a(m,t,...) end
+end end
+end
+hide(LUI.MenuTemplate)
+hide(LUI.MPLobbyBase)
+local b=LUI.MPLobbyBase
+if b and b.AddPersonalizationButton then
+local a=b.AddPersonalizationButton
+b.AddPersonalizationButton=function(m,...) hide(m) return a(m,...) end
+end
+LUI.MenuBuilder.registerType("stats_menu",function(a)
+local m=LUI.MenuTemplate.new(a,{menu_title=""})
+m:AddBackButton()
+return m
 end)
-rankeditbutton(menu, function(value)
-local rank = tonumber(value)
-local prestige = Engine.GetPlayerData(0, CoD.StatsGroup.Ranked, "prestige") or 0
-local experience = rank == 0 and 0 or Rank.GetRankMaxXP(rank, prestige)
-Engine.SetPlayerData(0, CoD.StatsGroup.Ranked, "experience", experience)
-end)
-LUI.Options.InitScrollingList(menu.list, nil)
-LUI.Options.AddOptionTextInfo(menu)
-menu:AddBackButton()
-return menu
-end)
-local request=LUI.FlowManager.RequestAddMenu
-LUI.FlowManager.RequestAddMenu=function(...)
+for _,k in ipairs({"RequestAddMenu","RequestPopupMenu"}) do
+local f=LUI.FlowManager[k]
+if f then LUI.FlowManager[k]=function(e,n,...)
 off()
-return request(...)
+if n~="stats_menu" then return f(e,n,...) end
+end end
 end

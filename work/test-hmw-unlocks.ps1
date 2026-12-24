@@ -1,5 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$ClientPath,
-    [Parameter(Mandatory=$true)][string]$MoonSharpPath)
+    [Parameter(Mandatory=$true)][string]$MoonSharpPath,
+    [string]$PreviousClientPath)
 $ErrorActionPreference='Stop'
 function Assert($condition,$message) {if(!$condition){throw $message}}
 $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $PWD 'work/PERSEUS.exe'))
@@ -17,7 +18,7 @@ $profile=Join-Path $root 'players2'
 $method.Invoke($null,[object[]]@([string]$root))|Out-Null
 $patched=[IO.File]::ReadAllBytes($target)
 $patchedHash=(Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
-Assert ($patchedHash -eq 'C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9') 'Unexpected policy output'
+Assert ($patchedHash -eq '5F76FA17C69E3112151123FE2816F69D7536D738F44ECE0E5D3955AB9F3D20E3') 'Unexpected policy output'
 Assert ($patched.Length -eq $original.Length) 'PE layout changed'
 $offset=11382996;$capacity=1603
 # Hash the unaffected prefix/suffix instead of checking only a matching total size.
@@ -33,6 +34,21 @@ Assert ((Get-Content (Join-Path $profile 'progress.json') -Raw) -ceq '{"experien
 Copy-Item -LiteralPath $ClientPath -Destination $target -Force
 $method.Invoke($null,[object[]]@([string]$root))|Out-Null
 Assert ((Get-FileHash $target -Algorithm SHA256).Hash -eq $patchedHash) 'Repair did not reapply the policy'
+if($PreviousClientPath) {
+    Assert ((Get-FileHash $PreviousClientPath -Algorithm SHA256).Hash -eq 'C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9') 'Invalid previous release fixture'
+    Copy-Item -LiteralPath $PreviousClientPath -Destination $target -Force
+    $method.Invoke($null,[object[]]@([string]$root))|Out-Null
+    Assert ((Get-FileHash $target -Algorithm SHA256).Hash -eq $patchedHash) 'Existing 1.0.23 policy was not migrated'
+    Assert ((Get-FileHash ($target+'.perseus-unlocks-original') -Algorithm SHA256).Hash -eq $originalHash) 'Migration overwrote the original backup'
+    $missing=Join-Path $root 'missing-backup'
+    [IO.Directory]::CreateDirectory($missing)|Out-Null
+    $old=Join-Path $missing 'hmw-mod.exe'
+    Copy-Item -LiteralPath $PreviousClientPath -Destination $old
+    $refused=$false
+    try {$method.Invoke($null,[object[]]@([string]$missing))|Out-Null} catch {$refused=$true}
+    Assert $refused 'Migration without an original backup was accepted'
+    Assert ((Get-FileHash $old -Algorithm SHA256).Hash -eq 'C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9') 'Missing-backup migration altered the old client'
+}
 $bad=Join-Path $root 'unknown'
 [IO.Directory]::CreateDirectory($bad)|Out-Null
 $badFile=Join-Path $bad 'hmw-mod.exe'
@@ -49,19 +65,24 @@ local stock={enabled=true,experience=123456,prestige=2}
 function stock:setunlockall(value) self.enabled=value end
 function stock:getunlockall() return self.enabled end
 function stock:getlevel() return 24 end
+function stock:setlevel(v) self.experience=v end
+function stock:setprestige(v) self.prestige=v end
 playerstats=stock
-Engine={SetDvarBool=function(k,v) saved[k]=v end,ToUpperCase=function(s) return s end,Localize=function(s) return s end}
+Engine={SetDvarBool=function(k,v) saved[k]=v end,ToUpperCase=function(s) return s end,
+ Localize=function(s) return s=='@LUA_MENU_STATS' and 'Stats' or s end}
 local builder
 local controls=0
-local levelcontrols=0
-function createdivider(_,label) assert(label=='Level Options') end
-function prestigeeditbutton(_,callback) assert(type(callback)=='function');levelcontrols=levelcontrols+1 end
-function rankeditbutton(_,callback) assert(type(callback)=='function');levelcontrols=levelcontrols+1 end
+local buttons={}
+local function addbutton(_,label) table.insert(buttons,label);return label end
 LUI={MenuBuilder={registerType=function(name,fn) assert(name=='stats_menu');builder=fn end},
- MenuTemplate={new=function() return {AddBackButton=function() controls=controls+1 end} end},
+ MenuTemplate={AddButton=addbutton,new=function() return {AddBackButton=function() controls=controls+1 end} end},
+ MPLobbyBase={AddButton=addbutton,AddPersonalizationButton=function(menu)
+  menu:AddButton('@LUA_MENU_STATS');return 'personalization'
+ end},
  Options={InitScrollingList=function() end,AddOptionTextInfo=function() end,
   CreateOptionButton=function() error('Unlock option was created') end},
- FlowManager={RequestAddMenu=function(...) return 'opened' end}}
+ FlowManager={RequestAddMenu=function(...) return 'opened' end,
+  RequestPopupMenu=function(...) return 'popup' end}}
 luiglobals={GenericMenuDims={OptionMenuWidth=400}}
 '@
 $checks=@'
@@ -77,11 +98,27 @@ assert(stock.enabled==false and playerstats:getunlockall()==false)
 assert(playerstats:getlevel()==24)
 Engine.SetDvarBool('unrelated_setting',true)
 assert(saved.unrelated_setting==true)
-assert(builder({}) and controls==1 and levelcontrols==2)
+playerstats:setlevel(999)
+playerstats:setprestige(20)
+assert(stock.experience==123456 and stock.prestige==2)
+LUI.MenuTemplate.AddButton({},'@LUA_MENU_STATS')
+LUI.MenuTemplate.AddButton({},'STATS')
+LUI.MPLobbyBase.AddButton({},'@LUA_MENU_STATS')
+assert(#buttons==0)
+local menu={AddButton=addbutton}
+assert(LUI.MPLobbyBase.AddPersonalizationButton(menu)=='personalization')
+assert(#buttons==0)
+menu:AddButton('@LUA_MENU_STATS')
+menu:AddButton('Other personalization option')
+assert(#buttons==1 and buttons[1]=='Other personalization option')
+assert(builder({}) and controls==1)
+assert(LUI.FlowManager.RequestAddMenu(nil,'stats_menu')==nil)
+assert(LUI.FlowManager.RequestPopupMenu(nil,'stats_menu')==nil)
+assert(LUI.FlowManager.RequestPopupMenu(nil,'other_popup')=='popup')
 stock.enabled=true
 assert(LUI.FlowManager.RequestAddMenu(nil,'other_menu')=='opened')
 assert(stock.enabled==false)
 '@
 $null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$replacement+"`n"+$checks)
-Write-Output 'PASS: pinned runtime, Lua-only byte changes, exact original backup, repeat launch, repair/reapply, unsupported version rejected unchanged, earned profile retained, Lua unlock setter blocked, flags off, unlock control removed, other settings and level controls retained'
+Write-Output 'PASS: pinned runtime, Lua-only byte changes, exact original backup, repeat launch, repair/reapply, prior-policy migration, unsupported version rejected unchanged, earned profile retained, unlock and level/prestige setters blocked, Personalization Stats entry suppressed, Stats menu/popup routes blocked, other buttons and routes retained'
 Write-Output ('Fixtures: '+$root)

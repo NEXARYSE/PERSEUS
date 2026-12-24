@@ -199,7 +199,8 @@ sealed class BlackOpsIIInstaller {
     // retaining the PE layout and native code, with a checked original backup.
     internal static void ApplyHorizonClientSettings(string root) {
         const string originalHash = "940E70C7DE65C04DFEFD844D4F626A3321DD2F48F962315C1FE60B8FC493FDB8";
-        const string replacementHash = "C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9";
+        const string previousHash = "C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9";
+        const string replacementHash = "5F76FA17C69E3112151123FE2816F69D7536D738F44ECE0E5D3955AB9F3D20E3";
         const int offset = 11382996, capacity = 1603;
         using (var gate = new Mutex(false,"Local\\PERSEUS-HMW-UnlockPolicy")) {
             bool locked = false;
@@ -207,13 +208,22 @@ sealed class BlackOpsIIInstaller {
                 try { locked = gate.WaitOne(TimeSpan.FromSeconds(10)); }
                 catch (AbandonedMutexException) { locked = true; }
                 if (!locked) throw new IOException("HorizonMW is already being prepared. Try again shortly.");
-                if (System.Diagnostics.Process.GetProcessesByName("hmw-mod").Length != 0)
-                    throw new IOException("Close HorizonMW before applying its client settings.");
                 string target = SafePath(root,"hmw-mod.exe");
+                foreach (var process in System.Diagnostics.Process.GetProcessesByName("hmw-mod")) {
+                    using (process) {
+                        try {
+                            if (String.Equals(process.MainModule.FileName,Path.GetFullPath(target),StringComparison.OrdinalIgnoreCase))
+                                throw new IOException("Close HorizonMW before applying its client settings.");
+                        } catch (InvalidOperationException) { /* Process exited during inspection. */ }
+                        catch (System.ComponentModel.Win32Exception) {
+                            throw new IOException("Close HorizonMW before applying its client settings.");
+                        }
+                    }
+                }
                 byte[] bytes = File.ReadAllBytes(target);
                 string hash = HorizonClientHash(bytes);
                 if (hash == replacementHash) return;
-                if (hash != originalHash)
+                if (hash != originalHash && hash != previousHash)
                     throw new IOException("This HorizonMW client version is not supported by the Unlock All policy. Verify the installation through PERSEUS.");
                 string script;
                 using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream("hmw-no-unlockall.lua"))
@@ -224,7 +234,11 @@ sealed class BlackOpsIIInstaller {
                 string backup = SafePath(root,"hmw-mod.exe.perseus-unlocks-original");
                 if (File.Exists(backup) && HorizonClientHash(File.ReadAllBytes(backup)) != originalHash)
                     throw new IOException("The HorizonMW original-client backup does not match this version.");
-                if (!File.Exists(backup)) File.Copy(target,backup);
+                if (!File.Exists(backup)) {
+                    if (hash != originalHash)
+                        throw new IOException("The original HorizonMW backup is missing. Verify the installation through PERSEUS before applying the new policy.");
+                    File.Copy(target,backup);
+                }
                 for (int index = 0; index < capacity; index++) bytes[offset + index] = 32;
                 Array.Copy(replacement,0,bytes,offset,replacement.Length);
                 if (HorizonClientHash(bytes) != replacementHash)
@@ -232,7 +246,7 @@ sealed class BlackOpsIIInstaller {
                 string temporary = SafePath(root,"hmw-mod.exe.perseus-policy.part");
                 try {
                     File.WriteAllBytes(temporary,bytes);
-                    if (HorizonClientHash(File.ReadAllBytes(target)) != originalHash)
+                    if (HorizonClientHash(File.ReadAllBytes(target)) != hash)
                         throw new IOException("HorizonMW changed while its settings were being applied. Try again.");
                     File.Replace(temporary,target,null);
                 } finally { if (File.Exists(temporary)) File.Delete(temporary); }
