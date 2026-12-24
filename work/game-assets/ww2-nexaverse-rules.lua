@@ -11,7 +11,11 @@
 -- (EDIT CLASS, VOTE NEXT MATCH), the XP badge (TRIPLE XP, or QUAD XP for proven
 -- legit players with 50 or more completed Nexaverse matches, plus the prestige
 -- bonus; on the Christmas event server 6x event XP stacks on the 3x/4x base),
--- anti-cheat rules and the Perseus welcome message with the Discord link.
+-- the prestige name tag ([P1] to [P9], [MP] at Master Prestige), the Master
+-- Prestige badge, the prestige report chat line that unlocks the reserved slot
+-- at prestige 5, bonus supply drop crates at the end of each completed
+-- Multiplayer match (1 crate per prestige level), anti-cheat rules and the
+-- Perseus welcome message with the Discord link.
 if _G.__nexaverse_rules_loaded then return end
 _G.__nexaverse_rules_loaded = true
 
@@ -126,6 +130,77 @@ local nv_legit_matches = 0
 -- __NEXAVERSE_LEGIT_BLOCK__
 local nv_legit_matches_needed = 50
 
+-- Prestige starter pack. Every prestige level shows a tag before the in-game
+-- name: [P1] to [P9] for prestige 1 to 9 and [MP] for Master Prestige (the
+-- highest prestige level the game accepts). The launcher injects the clean base
+-- name below; the tag only changes the in-game name dvar, so the join pass keeps
+-- the clean base name. The total in-game name stays within 35 bytes (the S2x name
+-- limit, cut on a character boundary), and the server manager ignores the tag
+-- when it checks passes and match counts.
+local nv_base_name = ""
+-- __NEXAVERSE_PRESTIGE_BLOCK__
+local nv_name_max_length = 35
+local nv_last_name_dvar = nil
+local nv_master_prestige_fallback = 10
+local function nv_rank_play_mode()
+    if type(CoD) ~= "table" or type(CoD.PlayMode) ~= "table" then return nil end
+    if nv_zombies_mode() then return CoD.PlayMode.Zombies end
+    return CoD.PlayMode.Core
+end
+local function nv_master_prestige_level()
+    local value = nv_master_prestige_fallback
+    pcall(function()
+        if type(Rank) == "table" and type(Rank.GetMasterPrestigeLevel) == "function" then
+            local mode = nv_rank_play_mode()
+            if mode == nil then return end
+            local number = tonumber(Rank.GetMasterPrestigeLevel(mode))
+            if number and number >= 1 then value = math.floor(number) end
+        end
+    end)
+    return value
+end
+local function nv_is_master_prestige(prestige)
+    return prestige >= nv_master_prestige_level()
+end
+local function nv_prestige_tag(prestige)
+    if prestige <= 0 then return "" end
+    if nv_is_master_prestige(prestige) then return "[MP] " end
+    return "[P" .. tostring(prestige) .. "] "
+end
+-- Drops a UTF-8 character that the byte cut left incomplete.
+local function nv_trim_incomplete_utf8(text)
+    while #text > 0 do
+        local lead = #text
+        while lead > 1 do
+            local b = string.byte(text, lead)
+            if b and b >= 0x80 and b <= 0xBF then lead = lead - 1 else break end
+        end
+        local b = string.byte(text, lead)
+        local need = 1
+        if b and b >= 0xF0 then need = 4 elseif b and b >= 0xE0 then need = 3 elseif b and b >= 0xC0 then need = 2 end
+        if (#text - lead + 1) >= need then return text end
+        text = string.sub(text, 1, lead - 1)
+    end
+    return ""
+end
+-- Cuts to the S2x name limit (35 bytes) like the game does, on a character boundary.
+local function nv_cut_name_bytes(text, maxBytes)
+    if #text <= maxBytes then return text end
+    return nv_trim_incomplete_utf8(string.sub(text, 1, maxBytes))
+end
+local function nv_update_name_tag(prestige)
+    if nv_base_name == "" then return end
+    if not (Engine and type(Engine.SetDvarString) == "function") then return end
+    local display = nv_prestige_tag(prestige) .. nv_base_name
+    display = nv_cut_name_bytes(display, nv_name_max_length)
+    if display == nv_last_name_dvar then return end
+    local ok = pcall(Engine.SetDvarString, "name", display)
+    if ok then
+        nv_last_name_dvar = display
+        if _G.__nexaverse_debug and print then print("[Nexaverse] name tag: " .. display) end
+    end
+end
+
 -- XP multiplier: base 3x for every player; proven legit players (50 or more
 -- completed Nexaverse matches) get 4x. Every prestige level adds a permanent
 -- +10% XP on top. On the Christmas event server the server sets the client dvar
@@ -203,7 +278,11 @@ local function nv_badge_text()
         text = "TRIPLE XP  -  3X ACTIVE  -  " .. tostring(left) .. " LEGIT MATCHES TO 4X"
     end
     if prestige > 0 then
-        text = text .. "  |  PRESTIGE " .. tostring(prestige) .. "  +" .. tostring(prestige * 10) .. "% XP"
+        if nv_is_master_prestige(prestige) then
+            text = text .. "  |  MASTER PRESTIGE  +" .. tostring(prestige * 10) .. "% XP"
+        else
+            text = text .. "  |  PRESTIGE " .. tostring(prestige) .. "  +" .. tostring(prestige * 10) .. "% XP"
+        end
     end
     return text
 end
@@ -320,6 +399,7 @@ local function nv_set_xp_dvar(scale)
 end
 local function nv_update_xp_scale()
     local scale, base, prestige, event = nv_xp_scale_now()
+    pcall(nv_update_name_tag, prestige)
     if nv_last_xp_scale ~= scale then
         if nv_set_xp_dvar(scale) then nv_last_xp_scale = scale end
     end
@@ -806,6 +886,167 @@ local function nv_vote_send_now(text)
     return ok, err
 end
 
+-- Prestige report for the reserved slot. The server manager reads the hidden
+-- chat line "/nvprestige <n>" from games.log, checks the sender has a valid join
+-- pass and saves the prestige level with the Discord ID from the pass. The join
+-- gate marks the next pass "reserved" from prestige 5. Chat works only in a
+-- match: Engine.InFrontend() is false in a match, and the message is retried a
+-- few times because chat during loading is dropped.
+local nv_prestige_report_tries = 0
+local nv_prestige_report_next = 0
+local nv_prestige_report_value = nil
+local nv_prestige_report_in_match = false
+local nv_prestige_report_retry_seconds = 5
+local nv_prestige_report_max_tries = 12
+local function nv_engine_in_frontend()
+    local value = true
+    if Engine and type(Engine.InFrontend) == "function" then
+        local ok, result = pcall(Engine.InFrontend)
+        if ok then value = result == true end
+    end
+    return value
+end
+local function nv_prestige_report_send()
+    local prestige = nv_current_prestige()
+    local ok = nv_vote_send_now("/nvprestige " .. tostring(prestige))
+    if not ok then return false end
+    nv_prestige_report_tries = nv_prestige_report_tries + 1
+    local now = (os and os.time and os.time()) or 0
+    nv_prestige_report_next = now + nv_prestige_report_retry_seconds
+    return true
+end
+local function nv_prestige_report_now()
+    -- Called from an in-match menu (pause menu or in-match vote menu).
+    nv_prestige_report_in_match = true
+    nv_prestige_report_value = nv_current_prestige()
+    nv_prestige_report_tries = 0
+    nv_prestige_report_next = 0
+    -- Reserved slots use Multiplayer prestige only. A Zombies match must not
+    -- report the Coop prestige level in place of the Multiplayer level.
+    if nv_zombies_mode() then return false end
+    return nv_prestige_report_send()
+end
+local function nv_update_prestige_report()
+    if nv_zombies_mode() or nv_engine_in_frontend() then
+        nv_prestige_report_in_match = false
+        nv_prestige_report_tries = 0
+        nv_prestige_report_value = nil
+        return
+    end
+    local prestige = nv_current_prestige()
+    if not nv_prestige_report_in_match or prestige ~= nv_prestige_report_value then
+        nv_prestige_report_in_match = true
+        nv_prestige_report_value = prestige
+        nv_prestige_report_tries = 0
+        nv_prestige_report_next = 0
+    end
+    if nv_prestige_report_tries >= nv_prestige_report_max_tries then return end
+    local now = (os and os.time and os.time()) or 0
+    if now < nv_prestige_report_next then return end
+    nv_prestige_report_send()
+end
+
+-- ---- Prestige match reward: bonus supply drop crates ----
+-- At the end of each completed Multiplayer match (the post-match AAR menu),
+-- the rules give 1 supply drop crate per prestige level, rolled from the same
+-- crate pool and weights as the S2x match drops. The crates go to the local S2x
+-- supply drop inventory through the giveItem command (same client-side economy
+-- path as the CoD Points top-up). Zombies, private matches and a second AAR
+-- build for the same match give no extra crates.
+-- Keep in sync with the drop_pool weights in s2x match_drop.cpp.
+local nv_drop_pool = {
+    { id = 2, weight = 60 },  -- Rare
+    { id = 75, weight = 10 }, -- Winter Siege
+    { id = 77, weight = 10 }, -- Resistance
+    { id = 94, weight = 10 }, -- Blitzkrieg
+    { id = 74, weight = 7 },  -- Legendary
+    { id = 73, weight = 3 },  -- Epic
+}
+local nv_drop_total_weight = 100
+local nv_drop_last_grant = nil
+local nv_drop_min_seconds = 10
+local function nv_roll_supply_drop()
+    local roll = 0
+    if type(math.random) == "function" then
+        local ok, value = pcall(math.random, 1, nv_drop_total_weight)
+        if ok then
+            local number = tonumber(value)
+            if number then roll = math.floor(number) - 1 end
+        end
+    end
+    if roll < 0 or roll >= nv_drop_total_weight then roll = 0 end
+    for _, drop in ipairs(nv_drop_pool) do
+        if roll < drop.weight then return drop.id end
+        roll = roll - drop.weight
+    end
+    return 2
+end
+local function nv_grant_prestige_drops(prestige)
+    if not (Engine and type(Engine.Exec) == "function") then return false end
+    if not prestige or prestige < 1 then return false end
+    local max = nv_master_prestige_level()
+    if prestige > max then prestige = max end
+    prestige = math.floor(prestige)
+    local counts = {}
+    local order = {}
+    for i = 1, prestige do
+        local id = nv_roll_supply_drop()
+        if not counts[id] then
+            counts[id] = 0
+            order[#order + 1] = id
+        end
+        counts[id] = counts[id] + 1
+    end
+    local okAll = true
+    for _, id in ipairs(order) do
+        local ok = pcall(Engine.Exec, "giveItem " .. tostring(id) .. " " .. tostring(counts[id]))
+        if not ok then okAll = false end
+        nv_log("prestige supply drop: giveItem " .. tostring(id) .. " " .. tostring(counts[id]) .. " -> " .. tostring(ok))
+    end
+    return okAll
+end
+local function nv_on_match_end_reward(report)
+    if not report then return end
+    local post = false
+    pcall(function() post = report.postMatch and true or false end)
+    if not post then return end
+    if nv_zombies_mode() then return end
+    local privateData = false
+    pcall(function() if AAR and AAR.IsPrivateMatchData then privateData = true end end)
+    if privateData then return end
+    local done = false
+    pcall(function() done = report.__nexaverse_drop_done == true; report.__nexaverse_drop_done = true end)
+    if done then return end
+    local now = (os and os.time and os.time()) or 0
+    if now > 0 and nv_drop_last_grant and (now - nv_drop_last_grant) < nv_drop_min_seconds then
+        nv_log("prestige supply drop: duplicate AAR skipped")
+        return
+    end
+    local prestige = nv_current_prestige()
+    if prestige < 1 then return end
+    if nv_grant_prestige_drops(prestige) and now > 0 then nv_drop_last_grant = now end
+end
+-- Wrap by function identity, like the server browser wrappers: the table or
+-- the aar_menu builder can be replaced by a S2x patch or a LUI reload, and the
+-- poll installs the wrapper again when the builder changes.
+local nv_aar_builders = setmetatable({}, { __mode = "k" })
+local function nv_install_match_end_hook()
+    local builders = (LUI and LUI.MenuBuilder and LUI.MenuBuilder.m_types_build) or m_types_build
+    if type(builders) ~= "table" then return end
+    local orig = builders["aar_menu"]
+    if type(orig) ~= "function" then return end
+    local state = nv_aar_builders[builders]
+    if state and state.orig == orig then return end
+    local function wrapped(menu, properties)
+        local report = orig(menu, properties)
+        pcall(nv_on_match_end_reward, report)
+        return report
+    end
+    nv_aar_builders[builders] = { orig = wrapped }
+    builders["aar_menu"] = wrapped
+end
+pcall(nv_install_match_end_hook)
+
 -- Sends the saved lobby votes when the player is in a match.
 local function nv_vote_flush_saved()
     if not (Engine and type(Engine.Exec) == "function") then return end
@@ -1084,7 +1325,10 @@ end
 
 local function nv_open_vote_menu(controller)
     _G.__nv_vote_in_match = nv_vote_context_is_match()
-    if _G.__nv_vote_in_match then pcall(nv_vote_flush_saved) end
+    if _G.__nv_vote_in_match then
+        pcall(nv_vote_flush_saved)
+        pcall(nv_prestige_report_now)
+    end
     nv_register_vote_menu()
     if type(ACTIONS) == "table" and type(ACTIONS.OpenMenu) == "function" then
         local ok, err = pcall(ACTIONS.OpenMenu, "nv_vote_menu", false, controller)
@@ -2725,6 +2969,8 @@ local function nv_poll_quick_access()
     pcall(nv_force_unlock_off)
     pcall(nv_force_loot_rarity)
     pcall(nv_update_xp_scale)
+    pcall(nv_update_prestige_report)
+    pcall(nv_install_match_end_hook)
     pcall(nv_vote_flush_maybe)
     if _G.__nexaverse_debug then
         local tid = top and tostring(top.id) or "nil"
@@ -2936,6 +3182,7 @@ do
                 if pause then
                     -- The pause menu only exists in a match: send saved lobby votes now.
                     pcall(nv_vote_flush_saved)
+                    pcall(nv_prestige_report_now)
                     local pause_controller = Engine and type(Engine.GetFirstActiveController) == "function" and Engine.GetFirstActiveController() or 0
                     local pause_ok, pause_err = pcall(nv_add_pause_actions, pause, pause_controller)
                     if not pause_ok then nv_log("pause actions error: " .. tostring(pause_err)) end

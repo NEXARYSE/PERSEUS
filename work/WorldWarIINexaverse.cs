@@ -61,6 +61,8 @@ partial class Launcher {
         // Do not invent a verified-match count or reset an existing player's progression.
         return WorldWarIIResource("ww2-nexaverse-rules.lua")
             .Replace("-- __NEXAVERSE_SERVERS_BLOCK__",BuildWorldWarIIBrowserRows(servers))
+            .Replace("-- __NEXAVERSE_PRESTIGE_BLOCK__","nv_base_name = " + WorldWarIILuaString(
+                String.IsNullOrWhiteSpace(playerName) ? "" : playerName))
             .Replace("-- __NEXAVERSE_NAME_BLOCK__",String.IsNullOrWhiteSpace(playerName) ? "" :
                 "if Engine and Engine.SetDvarString then pcall(Engine.SetDvarString, \"name\", \"" +
                 EscapeWorldWarIILua(playerName) + "\") end")

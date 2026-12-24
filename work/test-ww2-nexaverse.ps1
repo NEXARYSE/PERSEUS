@@ -177,3 +177,88 @@ assert(nv_camo_progress(0,'ch_camo_test')==12)
 '@
 $null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$lua+"`n"+$runtimeChecks)
 Write-Output 'PASS: imported lobby vote deferral/flush/reset, match context detection, class-selection signature/error handling, and camo progress fallback'
+
+$prestigeChecks=@'
+local commands={}
+local names={}
+local prestige=5
+local zombies=false
+local frontend=true
+local now=100
+os={time=function() return now end}
+CoD={StatsGroup={Ranked=1,Coop=2},PlayMode={Core=1,Zombies=2}}
+Rank={GetMasterPrestigeLevel=function() return 10 end}
+Engine={
+ IsZombiesMode=function() return zombies end,
+ InFrontend=function() return frontend end,
+ GetPlayerData=function(controller,group,key) return prestige end,
+ SetDvarString=function(key,value) if key=='name' then names[#names+1]=value end; return true end,
+ Exec=function(command) commands[#commands+1]=command end
+}
+assert(nv_prestige_tag(0)=='' and nv_prestige_tag(5)=='[P5] ' and nv_prestige_tag(10)=='[MP] ')
+nv_update_name_tag(5)
+assert(names[1]=='[P5] NEXARYSE')
+nv_update_name_tag(5)
+assert(#names==1)
+nv_update_name_tag(10)
+assert(names[2]=='[MP] NEXARYSE')
+local unicode=string.rep(string.char(195,169),20)
+local cut=nv_cut_name_bytes(unicode,35)
+assert(#cut==34 and cut==string.rep(string.char(195,169),17))
+nv_update_prestige_report()
+assert(#commands==0) -- frontend never reports a match
+frontend=false
+nv_update_prestige_report()
+assert(commands[1]=='say /nvprestige 5')
+nv_update_prestige_report()
+assert(#commands==1)
+for i=1,20 do now=now+5; nv_update_prestige_report() end
+assert(#commands==12) -- bounded retry count
+prestige=6
+nv_update_prestige_report()
+assert(#commands==13 and commands[13]=='say /nvprestige 6')
+zombies=true
+nv_update_prestige_report()
+assert(not nv_prestige_report_now() and #commands==13)
+zombies=false
+commands={}
+prestige=5
+AAR={IsPrivateMatchData=false}
+math.random=function() return 1 end -- deterministic Rare crate roll
+nv_on_match_end_reward({postMatch=false})
+assert(#commands==0)
+AAR.IsPrivateMatchData=true
+nv_on_match_end_reward({postMatch=true})
+assert(#commands==0)
+AAR.IsPrivateMatchData=false
+zombies=true
+nv_on_match_end_reward({postMatch=true})
+assert(#commands==0)
+zombies=false
+local report={postMatch=true}
+nv_on_match_end_reward(report)
+assert(#commands==1 and commands[1]=='giveItem 2 5')
+nv_on_match_end_reward(report)
+nv_on_match_end_reward({postMatch=true})
+assert(#commands==1) -- report marker and short-window guard
+now=now+11
+prestige=99
+nv_on_match_end_reward({postMatch=true})
+assert(#commands==2 and commands[2]=='giveItem 2 10') -- capped at master
+now=now+11
+prestige=0
+nv_on_match_end_reward({postMatch=true})
+assert(#commands==2)
+LUI={MenuBuilder={m_types_build={aar_menu=function() return {postMatch=false,marker='native'} end}}}
+nv_install_match_end_hook()
+local wrapped=LUI.MenuBuilder.m_types_build.aar_menu
+assert(wrapped().marker=='native')
+nv_install_match_end_hook()
+assert(LUI.MenuBuilder.m_types_build.aar_menu==wrapped)
+LUI.MenuBuilder.m_types_build.aar_menu=function() return {postMatch=false,marker='replaced'} end
+nv_install_match_end_hook()
+assert(LUI.MenuBuilder.m_types_build.aar_menu().marker=='replaced')
+'@
+$prestigeLua=[string]$rules.Invoke($null,[object[]]@([string]'NEXARYSE',$servers.PSObject.BaseObject))
+$null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$prestigeLua+"`n"+$prestigeChecks)
+Write-Output 'PASS: prestige name injection/tags/UTF-8 limit, bounded report retries and Zombies exclusion, reward eligibility/quantity guards, AAR hook preservation/reinstallation; command dispatch only, not server acceptance or inventory verification'

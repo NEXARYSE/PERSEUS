@@ -1,5 +1,15 @@
 # WWII integration: 1.0.22
 
+## Latest import: 1.0.29
+
+Source: upstream commit `9a4c92a31d5f9a2c8902819fc895b3b2fdf8565b`, launcher 1.0.24/build 9 (26,825,216 bytes), feed-verified SHA-256 `872A1D0305605395152D1CC87A5D73790605B15C7AAADC784E43ECC4790F7C27`. Downloaded and inspected without executing that launcher. `ww2-upstream.json` now pins this revision. The native S2x manifest and XP script remain byte-identical, all 638 game-file rows match, and both mirror URLs match.
+
+Imported the prestige tag/Master Prestige badge, prestige-report retry and post-match bonus-crate Lua changes. The new `nv_base_name` template is filled with the user's existing name using the same escaped-data encoding as other Lua metadata. Profile files are not reset or copied from upstream. The prestige chat report is imported; it does not implement the missing Discord/account pass flow. No server configuration, gate data or qualification was fabricated. Reserved-slot access requires the upstream server bundle and valid join-pass integration and is not claimed to work here.
+
+Build/self-test, dedicated feed/native-browser-model/interpreter tests and legacy filter tests pass. New interpreter fixtures cover name injection/escaping, prestige tag thresholds and byte-safe UTF-8 truncation, frontend/Zombies report exclusion, retries and prestige changes, reward eligibility/count limits, duplicate report/cooldown guards and function-identity AAR hook reinstallation. Native inventory changes, server acceptance, actual match completion and earned rewards remain unverified. The imported reward guard tracks the report instance and ten-second elapsed time; it does not persist a unique match ID and therefore is not a durable once-per-match guarantee across reloads or later AAR reconstruction. The live discovery feed reported 19 online rows (18 MP, one Zombies).
+
+Build artifact: `outputs/PERSEUS-1.0.29/PERSEUS.exe`, SHA-256 `B8FE315BF8D5305A8772FA68C46E893C5DAE42A20EACAB83C804C01E66088474`. Published through the PERSEUS GitHub release feed as `v1.0.29`. A WWII restart through the updated launcher is required to deploy the rules.
+
 ## Current upstream and 1.0.28
 
 Use [nexaverse-ww2-updates](https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates) as the upstream source for future WWII updates, as requested. Inspect its feed and compare its resources before importing changes; this is separate from PERSEUS's own launcher release feed. Do not replace PERSEUS with the upstream launcher or silently adopt its account/profile reset behavior.

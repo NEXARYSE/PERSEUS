@@ -1,10 +1,10 @@
 {
   "repository": "https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates",
   "feed": "https://raw.githubusercontent.com/alwaysbeast99-blip/nexaverse-ww2-updates/main/nexaverse-updates/latest.json",
-  "importedCommit": "db70c02fa9152c7cdb2d6c96757da56f728b434a",
-  "sourceLauncherVersion": "1.0.23",
-  "sourceLauncherSha256": "9E9B98320EE87E022698DD89A46264CF71BEEC7616D1FD971FA11181847FFF4C",
-  "sourceLauncherSize": 26813440,
+  "importedCommit": "9a4c92a31d5f9a2c8902819fc895b3b2fdf8565b",
+  "sourceLauncherVersion": "1.0.24",
+  "sourceLauncherSha256": "872A1D0305605395152D1CC87A5D73790605B15C7AAADC784E43ECC4790F7C27",
+  "sourceLauncherSize": 26825216,
   "importedResource": "NexaverseRules.lua",
   "nativeClientManifestChanged": false,
   "gameFileRowsChanged": false
