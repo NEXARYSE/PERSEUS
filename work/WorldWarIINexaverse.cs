@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+partial class Launcher {
+    const string WorldWarIIHost = "194.156.89.66";
+    const string WorldWarIIServerFeed = "http://194.156.89.66:27080/v1/servers";
+    bool PreparingWorldWarII;
+
+    // The Nexaverse feed uses numeric IDs and a separate game port, unlike the public feed.
+    static List<ListedServer> ReadWorldWarIIServers(string json) {
+        var root = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string,object>;
+        object rows;
+        if (root == null || !root.TryGetValue("servers",out rows) || !(rows is object[]))
+            throw new FormatException("Nexaverse server list is missing.");
+        var result = new List<ListedServer>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in ((object[])rows).OfType<Dictionary<string,object>>()) {
+            object online;
+            if (!row.TryGetValue("online",out online) || !(online is bool) || !(bool)online) continue;
+            int port = ServerNumber(row,"port");
+            string address = ServerText(row,"address");
+            if (address.Length == 0) address = WorldWarIIHost + ":" + port.ToString(CultureInfo.InvariantCulture);
+            string[] parts = address.Split(':');
+            IPAddress ip;
+            if (parts.Length != 2 || parts[0] != WorldWarIIHost || !IPAddress.TryParse(parts[0],out ip) ||
+                !Int32.TryParse(parts[1],NumberStyles.None,CultureInfo.InvariantCulture,out port) || port < 1 || port > 65535) continue;
+            address = WorldWarIIHost + ":" + port.ToString(CultureInfo.InvariantCulture);
+            if (!seen.Add(address)) continue;
+            string name = ServerText(row,"name"), label = ServerText(row,"label");
+            if (!IsNexaverseServer(name)) continue;
+            string mode = ServerText(row,"mode"), type = ServerText(row,"gametype");
+            result.Add(new ListedServer {
+                Address = address, Name = name + (label.Length == 0 ? "" : " | " + label),
+                Map = ServerText(row,"map"), Mode = mode.IndexOf("zombie",StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    type.IndexOf("zombie",StringComparison.OrdinalIgnoreCase) >= 0 ? "ZM" : "MP",
+                GameType = type.ToUpperInvariant(), Region = "", Ping = -1,
+                Players = Math.Max(0,ServerNumber(row,"players")), Capacity = Math.Max(0,ServerNumber(row,"maxPlayers")),
+                Badge = "OFFICIAL", Note = "Nexaverse", FeaturedRank = -1
+            });
+        }
+        return result;
+    }
+
+    static string WorldWarIIResource(string resource) {
+        using (var stream = typeof(Launcher).Assembly.GetManifestResourceStream(resource)) {
+            if (stream == null) throw new IOException("Missing WWII client resource: " + resource);
+            using (var reader = new StreamReader(stream)) return reader.ReadToEnd();
+        }
+    }
+
+    static string BuildWorldWarIIRules(string playerName) {
+        // The allowlist is the same dedicated Nexaverse host used by the uploaded launcher.
+        // Do not invent a verified-match count or reset an existing player's progression.
+        return WorldWarIIResource("ww2-nexaverse-rules.lua")
+            .Replace("-- __NEXAVERSE_SERVERS_BLOCK__","nv_allowed_server_hosts[\"" + WorldWarIIHost + "\"] = true")
+            .Replace("-- __NEXAVERSE_NAME_BLOCK__",String.IsNullOrWhiteSpace(playerName) ? "" :
+                "if Engine and Engine.SetDvarString then pcall(Engine.SetDvarString, \"name\", \"" +
+                EscapeWorldWarIILua(playerName) + "\") end")
+            .Replace("-- __NEXAVERSE_CONNECT_BLOCK__","local function nv_try_connect() end")
+            .Replace("-- __NEXAVERSE_LEGIT_BLOCK__","");
+    }
+
+    static string EscapeWorldWarIILua(string value) {
+        var output = new StringBuilder();
+        foreach (char character in value) {
+            if (character == '\\' || character == '"') output.Append('\\').Append(character);
+            else if (character < 32 || character == 127) output.Append(' ');
+            else output.Append(character);
+        }
+        return output.ToString();
+    }
+
+    static void WriteWorldWarIIFavorites(string root,List<ListedServer> servers) {
+        foreach (string mode in new[] {"mp","zm"}) {
+            string path = "server_favorites_" + mode + ".txt";
+            string full = Path.Combine(root,path);
+            var favorites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(full)) foreach (string line in File.ReadAllLines(full)) {
+                string value = line.Trim();
+                if (value.Length > 0) favorites.Add(value);
+            }
+            foreach (var server in servers.Where(server => server.Mode == (mode == "zm" ? "ZM" : "MP")))
+                favorites.Add(server.Address);
+            BlackOpsIIInstaller.WriteWorldWarIIClientText(root,path,String.Join(Environment.NewLine,favorites.OrderBy(value => value)) + Environment.NewLine);
+        }
+    }
+
+    async Task PrepareWorldWarII(string root,int mode) {
+        if (mode == 0) return;
+        if (!Offline) {
+            try {
+                var servers = ReadWorldWarIIServers(await PlayerCountsClient.GetStringAsync(WorldWarIIServerFeed));
+                if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
+                    throw new IOException("Close WWII before starting it again.");
+                WriteWorldWarIIFavorites(root,servers);
+            } catch (System.Net.Http.HttpRequestException) { /* Existing favorites still work during a feed outage. */ }
+            catch (TaskCanceledException) {}
+            catch (FormatException) {}
+            catch (ArgumentException) {}
+        }
+        if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
+            throw new IOException("Close WWII before starting it again.");
+        BlackOpsIIInstaller.WriteWorldWarIIClientText(root,"data/ui_scripts/mp/perseus_nexaverse/__init__.lua",BuildWorldWarIIRules(Data.PlayerName));
+        BlackOpsIIInstaller.WriteWorldWarIIClientText(root,"data/scripts/mp/nexaverse_xp.gsc",WorldWarIIResource("ww2-nexaverse-xp.gsc"));
+    }
+}

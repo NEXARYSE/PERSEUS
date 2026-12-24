@@ -23,7 +23,7 @@ partial class Launcher {
 
     static bool IsNexaverseServer(string name) {
         string plain = System.Text.RegularExpressions.Regex.Replace(name ?? "",@"\^[0-9]","");
-        return System.Text.RegularExpressions.Regex.IsMatch(plain,@"^\s*nexaverse\s*\|",
+        return System.Text.RegularExpressions.Regex.IsMatch(plain,@"^\s*nexaverse(?:\s*\||\s+[0-9]+\s*$|\s+Christmas\s+Event\s*$)",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }
 
@@ -395,10 +395,10 @@ partial class Launcher {
             refresh.Enabled = false;
             filter();
             try {
-                string json = await PlayerCountsClient.GetStringAsync("https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]);
+                string json = await PlayerCountsClient.GetStringAsync(game.WorldWarII ? WorldWarIIServerFeed :
+                    "https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]);
                 if (container.IsDisposed) return;
-                servers = ReadServerList(json);
-                if (game.WorldWarII) servers = servers.Where(server => IsNexaverseServer(server.Name)).ToList();
+                servers = game.WorldWarII ? ReadWorldWarIIServers(json) : ReadServerList(json);
                 fetched = DateTime.Now;
                 string previousRegion = regions.Text;
                 regions.Items.Clear();

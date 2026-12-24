@@ -185,12 +185,14 @@ partial class Launcher {
         }
     }
 
-    void StartCatalogMode(CatalogGame game,int mode) {
+    async void StartCatalogMode(CatalogGame game,int mode) {
         if (game.ColdWar) { Play(); return; }
         string folder = CatalogFolder(game);
         string original = Path.Combine(folder,game.Executables[mode]);
         string selected = game.ClientModes.Length > mode ? game.ClientModes[mode] : game.Executables[mode];
         string client = Path.Combine(folder,selected);
+        if (game.WorldWarII && PreparingWorldWarII) return;
+        if (game.WorldWarII) PreparingWorldWarII = true;
         try {
             if (!File.Exists(client)) { OpenTarget(original); return; }
             if (selected == "plutonium.exe") {
@@ -212,7 +214,8 @@ partial class Launcher {
                     if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
                         throw new IOException("Close WWII before starting it again so its profile can be updated safely.");
                     BlackOpsIIInstaller.ApplyWorldWarIIClientSettings(appData);
-                    BlackOpsIIInstaller.GrantWorldWarIIPoints(appData);
+                    await PrepareWorldWarII(appData,mode);
+                    if (IsDisposed) return;
                 }
             }
             string args = selected == "alterware-launcher.exe" ? (game.Id == "mw2" ? "iw4x-sp" : "iw5-mod")
@@ -221,8 +224,10 @@ partial class Launcher {
                 : game.Id == "coduo" ? "+set com_hunkmegs 512 +set r_lodbias -1000"
                 : game.DefaultArguments;
             if (game.ModeArguments.Length > mode) args = (args + " " + game.ModeArguments[mode]).Trim();
+            if (game.WorldWarII) args += " +set cg_unlockall_items 0 +set cg_unlockall_loot 0 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1";
             OpenTarget(client,args);
         } catch (Exception ex) { Error("Could not open the game client.",ex); }
+        finally { if (game.WorldWarII) PreparingWorldWarII = false; }
     }
 
     void StartPlutonium(CatalogGame game,int mode,string folder,string launcher) {

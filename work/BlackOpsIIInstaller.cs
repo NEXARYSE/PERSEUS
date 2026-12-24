@@ -285,6 +285,10 @@ sealed class BlackOpsIIInstaller {
         string text;
         using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream(resource))
         using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
+        WriteWorldWarIIClientText(clientRoot,relativePath,text);
+    }
+
+    internal static void WriteWorldWarIIClientText(string clientRoot,string relativePath,string text) {
         string target = SafePath(clientRoot,relativePath);
         if (File.Exists(target)) {
             if (File.ReadAllText(target) == text) return;
