@@ -19,7 +19,7 @@ local model = (function()
 '@ + "`n" + $model + "`nend)()`n" + @'
 require=function(name) assert(name=='s2x_server_browser_model'); return model end
 local controllerModel = model
-'@ + "`n" + $filter + "`n" + @'
+'@ + "`n;(function()`n" + $filter + "`nend)()`n" + @'
 -- Native startup installs Lobby functions after scripts have loaded.
 Lobby={GetServerSnapshot=function() return {servers={
  {hostname='^5NEXAVERSE^7 | TDM',address='1',online=true,clients=15,bots=15,maxClients=18,ping=30,favorite=true},
@@ -34,16 +34,18 @@ Lobby={GetServerSnapshot=function() return {servers={
 }} end}
 local all=Lobby.GetServerSnapshot().servers
 local visible=controllerModel.visibleServers(all,false,1,1,false)
-assert(#visible==3 and visible[1].address=='8' and visible[2].address=='3' and visible[3].address=='1')
-for _,s in ipairs(visible) do assert(s.address=='1' or s.address=='3' or s.address=='8') end
+assert(#visible==7 and visible[1].address=='9' and visible[2].address=='2')
+local present={}
+for _,s in ipairs(visible) do present[s.address]=true end
+assert(present['1'] and present['2'] and present['3'] and present['4'] and present['6'] and present['8'] and present['9'])
 assert(#all==9) -- original snapshot remains available to native code
 local favorites=controllerModel.visibleServers(all,true,1,1,false)
-assert(#favorites==3 and favorites[3].address=='7') -- only Nexaverse offline favorites survive
-assert(#controllerModel.visibleServers(all,false,2,1,false)==2) -- has players
-assert(#controllerModel.visibleServers(all,false,3,1,false)==2) -- open slots
+assert(#favorites==6) -- offline favorites from every community survive
+assert(#controllerModel.visibleServers(all,false,2,1,false)==5) -- has players
+assert(#controllerModel.visibleServers(all,false,3,1,false)==5) -- open slots
 assert(#controllerModel.visibleServers({},false,1,1,false)==0)
 local wrapped=controllerModel.visibleServers
 game.issingleplayer=function() return true end
-'@ + "`n(function()`n" + $filter + "`nend)()`nassert(controllerModel.visibleServers==wrapped)"
+'@ + "`n;(function()`n" + $filter + "`nend)()`nassert(controllerModel.visibleServers==wrapped)"
 [MoonSharp.Interpreter.Script]::RunString($lua) | Out-Null
-Write-Output 'PASS: Nexaverse-only names, native startup ordering, MP/Zombies selection, sorting, favorites, empty/full filters, snapshot preservation, SP guard'
+Write-Output 'PASS: all-community visibility, native startup ordering, sorting, all-community favorites, empty/full filters, snapshot preservation, SP guard'

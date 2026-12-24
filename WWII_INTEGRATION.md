@@ -1,5 +1,13 @@
 # WWII integration: 1.0.22
 
+## Current visibility policy: 1.0.31
+
+The user requested all WWII communities, reversing Nexaverse-only visibility. Preserve this local policy during future upstream imports. Both visibility restrictions were removed: the legacy native model filter is replaced by a no-op managed script, and the imported snapshot merge preserves every native server row. Existing native filters, favorites, HQ/mode classification and sorting remain responsible for presentation. The runtime still seeds dedicated Nexaverse rows by mode without replacing measured online native rows. The native join function and the restricted fallback command are unchanged.
+
+PERSEUS's list and WWII player totals now use merged public S2x discovery plus the dedicated Nexaverse feed, deduplicated by address with public-row precedence. Either source can fail independently without removing the other source's results; both failing produces an error. Public bot counts are preserved. No other community is automatically added to favorites. This expands discovery; it neither authenticates users with Nexaverse nor changes any server's access controls.
+
+Validation: Windows build/full self-test, runtime regressions and updated native model tests pass. Tests cover preservation of unrelated native rows and HQ entries, all-community online/offline favorites, sorting and player/slot filters, public/dedicated deduplication, bot counts and single-source absence. Live combined discovery returned 34 distinct addresses including other communities; the dedicated source returned 19 (18 MP, one Zombies). No native in-game UI or match join was verified for this release. Users must restart WWII through updated PERSEUS to receive the scripts. Released as `v1.0.31`.
+
 ## Integration direction confirmed
 
 The user selected keeping WWII inside PERSEUS instead of opening the complete upstream launcher in a separate window. Do not introduce a launcher handoff or claim full upstream parity from imported runtime scripts.

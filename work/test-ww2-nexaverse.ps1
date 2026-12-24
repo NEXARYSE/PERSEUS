@@ -26,6 +26,20 @@ Assert ((Field $servers[0] Address) -eq '194.156.89.66:27016') 'Numeric server I
 Assert ((Field $servers[1] Mode) -eq 'ZM') 'Zombies mode was lost'
 Assert ((Field $servers[0] Players) -eq 0) 'Bots were counted as human players'
 Assert ((Field $servers[0] Bots) -eq 15) 'Bot count was lost from the seed data'
+$readPublic=$type.GetMethod('ReadServerList',$flags)
+$merge=$type.GetMethod('MergeWorldWarIIServers',$flags)
+$publicJson=@{servers=@(
+    @{id='203.0.113.10:27015';name='Other Community';mode='mp';players=3;bots=8;maxPlayers=18;region='EU';ping=41},
+    @{id='194.156.89.66:27016';name='Nexaverse | TDM';mode='mp';players=1;bots=15;maxPlayers=18;ping=28},
+    @{id='not-an-address';name='invalid'}
+)}|ConvertTo-Json -Depth 5
+$public=$readPublic.Invoke($null,[object[]]@([string]$publicJson))
+$combined=$merge.Invoke($null,[object[]]@($public,$servers.PSObject.BaseObject))
+Assert ($combined.Count -eq 4) 'Public and dedicated discovery were not merged/deduplicated'
+Assert ((Field $combined[0] Name) -eq 'Other Community' -and (Field $combined[0] Bots) -eq 8) 'Other communities or public bot counts were lost'
+Assert ((Field $combined[1] Ping) -eq 28) 'Duplicate address did not retain the public measured row'
+Assert ($merge.Invoke($null,[object[]]@($null,$servers.PSObject.BaseObject)).Count -eq 3) 'Public outage removed dedicated entries'
+Assert ($merge.Invoke($null,[object[]]@($public,$null)).Count -eq 2) 'Dedicated outage removed public entries'
 $root=Join-Path $env:TEMP ('perseus-nexaverse-test-'+[guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($root)|Out-Null
 [IO.File]::WriteAllText((Join-Path $root 'server_favorites_mp.txt'),"203.0.113.10:27015`n")
@@ -66,8 +80,8 @@ nativeRows={
  {address='203.0.113.1:27015',online=true},
  {address='203.0.113.2:27015',online=true,headquarters=true}}
 snapshot=Lobby.GetServerSnapshot()
-assert(#snapshot.servers==3 and snapshot.servers[1].ping==37)
-assert(snapshot.servers[2].online and snapshot.servers[3].headquarters)
+assert(#snapshot.servers==4 and snapshot.servers[1].ping==37)
+assert(snapshot.servers[2].online and snapshot.servers[3].address=='203.0.113.1:27015' and snapshot.servers[4].headquarters)
 assert(#nativeRows==4 and nativeRows[2].online==false)
 local wrapped=Lobby.GetServerSnapshot
 nv_install_browser_wrappers()
@@ -120,6 +134,12 @@ if($Live) {
     Assert ($liveServers.Count -gt 0) 'No online Nexaverse lobbies'
     $modes=$liveServers|ForEach-Object {Field $_ Mode}|Group-Object
     Write-Output ('LIVE: '+$liveServers.Count+' online lobbies; '+(($modes|ForEach-Object {$_.Name+'='+$_.Count}) -join ', '))
+    $fetch=$type.GetMethod('FetchAllWorldWarIIServers',$flags)
+    $task=$fetch.Invoke($null,@())
+    $allLive=$task.GetAwaiter().GetResult()
+    Assert ($allLive.Count -ge $liveServers.Count) 'Combined discovery lost dedicated feed entries'
+    Assert (@($allLive|Where-Object {(Field $_ Address) -notlike '194.156.89.66:*'}).Count -gt 0) 'No other communities in combined live discovery'
+    Write-Output ('LIVE ALL COMMUNITIES: '+$allLive.Count+' distinct addresses')
 }
 Write-Output ('Fixtures: '+$root)
 

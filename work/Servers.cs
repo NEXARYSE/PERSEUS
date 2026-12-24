@@ -395,10 +395,10 @@ partial class Launcher {
             refresh.Enabled = false;
             filter();
             try {
-                string json = await PlayerCountsClient.GetStringAsync(game.WorldWarII ? WorldWarIIServerFeed :
-                    "https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]);
+                var loaded = game.WorldWarII ? await FetchAllWorldWarIIServers() : ReadServerList(
+                    await PlayerCountsClient.GetStringAsync("https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]));
                 if (container.IsDisposed) return;
-                servers = game.WorldWarII ? ReadWorldWarIIServers(json) : ReadServerList(json);
+                servers = loaded;
                 fetched = DateTime.Now;
                 string previousRegion = regions.Text;
                 regions.Items.Clear();
@@ -477,6 +477,7 @@ partial class Launcher {
             result.Add(new ListedServer { Address = address, Name = ServerText(entry,"name"), Map = ServerText(entry,"map"),
                 Mode = ServerText(entry,"mode").ToUpperInvariant(), GameType = ServerText(entry,"gametype").ToUpperInvariant(),
                 Region = ServerText(entry,"region").ToUpperInvariant(), Players = Math.Max(0,ServerNumber(entry,"players")),
+                Bots = Math.Max(0,ServerNumber(entry,"bots")),
                 Capacity = Math.Max(0,ServerNumber(entry,"maxPlayers")), Ping = ServerNumber(entry,"ping"), FeaturedRank = rank, Badge = badge, Note = note, Discord = discord });
         }
         return result;
