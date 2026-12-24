@@ -200,7 +200,8 @@ sealed class BlackOpsIIInstaller {
     internal static void ApplyHorizonClientSettings(string root) {
         const string originalHash = "940E70C7DE65C04DFEFD844D4F626A3321DD2F48F962315C1FE60B8FC493FDB8";
         const string previousHash = "C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9";
-        const string replacementHash = "5F76FA17C69E3112151123FE2816F69D7536D738F44ECE0E5D3955AB9F3D20E3";
+        const string previousStatsHash = "5F76FA17C69E3112151123FE2816F69D7536D738F44ECE0E5D3955AB9F3D20E3";
+        const string replacementHash = "6D2D093E324FD07E784D15571DC7D3B5B4FC34993EB1CB308FE34FE3499B969A";
         const int offset = 11382996, capacity = 1603;
         using (var gate = new Mutex(false,"Local\\PERSEUS-HMW-UnlockPolicy")) {
             bool locked = false;
@@ -223,7 +224,7 @@ sealed class BlackOpsIIInstaller {
                 byte[] bytes = File.ReadAllBytes(target);
                 string hash = HorizonClientHash(bytes);
                 if (hash == replacementHash) return;
-                if (hash != originalHash && hash != previousHash)
+                if (hash != originalHash && hash != previousHash && hash != previousStatsHash)
                     throw new IOException("This HorizonMW client version is not supported by the Unlock All policy. Verify the installation through PERSEUS.");
                 string script;
                 using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream("hmw-no-unlockall.lua"))

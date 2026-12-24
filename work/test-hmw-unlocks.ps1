@@ -18,7 +18,7 @@ $profile=Join-Path $root 'players2'
 $method.Invoke($null,[object[]]@([string]$root))|Out-Null
 $patched=[IO.File]::ReadAllBytes($target)
 $patchedHash=(Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
-Assert ($patchedHash -eq '5F76FA17C69E3112151123FE2816F69D7536D738F44ECE0E5D3955AB9F3D20E3') 'Unexpected policy output'
+Assert ($patchedHash -eq '6D2D093E324FD07E784D15571DC7D3B5B4FC34993EB1CB308FE34FE3499B969A') 'Unexpected policy output'
 Assert ($patched.Length -eq $original.Length) 'PE layout changed'
 $offset=11382996;$capacity=1603
 # Hash the unaffected prefix/suffix instead of checking only a matching total size.
@@ -35,7 +35,8 @@ Copy-Item -LiteralPath $ClientPath -Destination $target -Force
 $method.Invoke($null,[object[]]@([string]$root))|Out-Null
 Assert ((Get-FileHash $target -Algorithm SHA256).Hash -eq $patchedHash) 'Repair did not reapply the policy'
 if($PreviousClientPath) {
-    Assert ((Get-FileHash $PreviousClientPath -Algorithm SHA256).Hash -eq 'C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9') 'Invalid previous release fixture'
+    $previousHash=(Get-FileHash $PreviousClientPath -Algorithm SHA256).Hash
+    Assert (@('C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9','5F76FA17C69E3112151123FE2816F69D7536D738F44ECE0E5D3955AB9F3D20E3') -contains $previousHash) 'Invalid previous release fixture'
     Copy-Item -LiteralPath $PreviousClientPath -Destination $target -Force
     $method.Invoke($null,[object[]]@([string]$root))|Out-Null
     Assert ((Get-FileHash $target -Algorithm SHA256).Hash -eq $patchedHash) 'Existing 1.0.23 policy was not migrated'
@@ -47,7 +48,7 @@ if($PreviousClientPath) {
     $refused=$false
     try {$method.Invoke($null,[object[]]@([string]$missing))|Out-Null} catch {$refused=$true}
     Assert $refused 'Migration without an original backup was accepted'
-    Assert ((Get-FileHash $old -Algorithm SHA256).Hash -eq 'C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9') 'Missing-backup migration altered the old client'
+    Assert ((Get-FileHash $old -Algorithm SHA256).Hash -eq $previousHash) 'Missing-backup migration altered the old client'
 }
 $bad=Join-Path $root 'unknown'
 [IO.Directory]::CreateDirectory($bad)|Out-Null
@@ -73,17 +74,28 @@ Engine={SetDvarBool=function(k,v) saved[k]=v end,ToUpperCase=function(s) return 
 local builder
 local controls=0
 local buttons={}
-local function addbutton(_,label) table.insert(buttons,label);return label end
+local function addbutton(_,label)
+ local button={label=label,disabled=false}
+ function button:processEvent(event) assert(event.name=='disable');self.disabled=true end
+ function button:registerEventHandler(name,callback) self[name]=callback;return self end
+ table.insert(buttons,button)
+ return button
+end
 LUI={MenuBuilder={registerType=function(name,fn) assert(name=='stats_menu');builder=fn end},
  MenuTemplate={AddButton=addbutton,new=function() return {AddBackButton=function() controls=controls+1 end} end},
- MPLobbyBase={AddButton=addbutton,AddPersonalizationButton=function(menu)
-  menu:AddButton('@LUA_MENU_STATS');return 'personalization'
+ MPLobbyBase={AddPersonalizationButton=function(menu)
+  -- Real menu constructors continue configuring the returned button.
+  menu:AddButton('@LUA_MENU_STATS'):registerEventHandler('button_action',function()
+   return LUI.FlowManager.RequestAddMenu(nil,'stats_menu')
+  end)
+  return 'personalization'
  end},
  Options={InitScrollingList=function() end,AddOptionTextInfo=function() end,
   CreateOptionButton=function() error('Unlock option was created') end},
  FlowManager={RequestAddMenu=function(...) return 'opened' end,
   RequestPopupMenu=function(...) return 'popup' end}}
 luiglobals={GenericMenuDims={OptionMenuWidth=400}}
+setmetatable(LUI.MPLobbyBase,{__index=LUI.MenuTemplate})
 '@
 $checks=@'
 assert(stock.enabled==false)
@@ -101,24 +113,46 @@ assert(saved.unrelated_setting==true)
 playerstats:setlevel(999)
 playerstats:setprestige(20)
 assert(stock.experience==123456 and stock.prestige==2)
-LUI.MenuTemplate.AddButton({},'@LUA_MENU_STATS')
-LUI.MenuTemplate.AddButton({},'STATS')
-LUI.MPLobbyBase.AddButton({},'@LUA_MENU_STATS')
-assert(#buttons==0)
+assert(LUI.MenuTemplate.AddButton({},'@LUA_MENU_STATS').disabled)
+assert(LUI.MenuTemplate.AddButton({},'STATS').disabled)
+assert(LUI.MPLobbyBase.AddButton({},'@LUA_MENU_STATS').disabled)
+assert(#buttons==3)
 local menu={AddButton=addbutton}
 assert(LUI.MPLobbyBase.AddPersonalizationButton(menu)=='personalization')
-assert(#buttons==0)
-menu:AddButton('@LUA_MENU_STATS')
-menu:AddButton('Other personalization option')
-assert(#buttons==1 and buttons[1]=='Other personalization option')
+assert(#buttons==4 and buttons[4].disabled and type(buttons[4].button_action)=='function')
+assert(buttons[4].button_action()==nil)
+assert(menu:AddButton('@LUA_MENU_STATS').disabled)
+local readonly=setmetatable({},{__index={AddButton=addbutton},
+ __newindex=function() error('Menu methods are read-only') end})
+assert(LUI.MPLobbyBase.AddPersonalizationButton(readonly)=='personalization')
+assert(buttons[#buttons].button_action()==nil)
+local other=menu:AddButton('Other personalization option')
+assert(not other.disabled and other.label=='Other personalization option')
+Engine.Localize=function() error('Localization temporarily unavailable') end
+assert(not menu:AddButton('Another option').disabled)
+assert(menu:AddButton('@LUA_MENU_STATS').disabled)
 assert(builder({}) and controls==1)
 assert(LUI.FlowManager.RequestAddMenu(nil,'stats_menu')==nil)
 assert(LUI.FlowManager.RequestPopupMenu(nil,'stats_menu')==nil)
 assert(LUI.FlowManager.RequestPopupMenu(nil,'other_popup')=='popup')
 stock.enabled=true
 assert(LUI.FlowManager.RequestAddMenu(nil,'other_menu')=='opened')
+assert(LUI.FlowManager.RequestAddMenu(nil,'personalization')=='opened')
 assert(stock.enabled==false)
 '@
 $null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$replacement+"`n"+$checks)
-Write-Output 'PASS: pinned runtime, Lua-only byte changes, exact original backup, repeat launch, repair/reapply, prior-policy migration, unsupported version rejected unchanged, earned profile retained, unlock and level/prestige setters blocked, Personalization Stats entry suppressed, Stats menu/popup routes blocked, other buttons and routes retained'
+if($PreviousClientPath -and $previousHash -eq '5F76FA17C69E3112151123FE2816F69D7536D738F44ECE0E5D3955AB9F3D20E3') {
+    $priorBytes=[IO.File]::ReadAllBytes($PreviousClientPath)
+    $priorLua=[Text.Encoding]::ASCII.GetString($priorBytes,$offset,$capacity)
+    $brokeConstructor=$false
+    try {
+        $null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$priorLua+"`nLUI.MPLobbyBase.AddPersonalizationButton({AddButton=addbutton})")
+    } catch {
+        if($_.Exception.ToString() -notmatch 'nil') {throw}
+        $brokeConstructor=$true
+    }
+    Assert $brokeConstructor 'Regression fixture did not reproduce the 1.0.24 nil-widget constructor failure'
+    Write-Output 'PASS: reproduced prior nil-widget failure; new disabled-widget policy preserves constructor behavior'
+}
+Write-Output 'PASS: pinned runtime, Lua-only byte changes, original backup, repeat launch, repair/reapply, prior-policy migration, unsupported version rejected unchanged, earned profile retained, unlock and level/prestige setters blocked, real Stats widgets returned disabled, chained Personalization construction preserved, localization failure tolerated, Stats routes blocked, other buttons and routes retained'
 Write-Output ('Fixtures: '+$root)
