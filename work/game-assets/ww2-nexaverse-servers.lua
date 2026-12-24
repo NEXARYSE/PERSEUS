@@ -10,7 +10,7 @@ model.visibleServers = function ( candidates, ... )
     local servers = {}
     for _, server in ipairs( candidates or {} ) do
         local name = (server.hostname or ""):gsub( "%^%d", "" ):lower()
-        if not name:match( "^%s*nexaverse%s*|" ) then
+        if name:match( "^%s*nexaverse%s*|" ) then
             table.insert( servers, server )
         end
     end

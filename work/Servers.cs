@@ -398,7 +398,7 @@ partial class Launcher {
                 string json = await PlayerCountsClient.GetStringAsync("https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]);
                 if (container.IsDisposed) return;
                 servers = ReadServerList(json);
-                if (game.WorldWarII) servers = servers.Where(server => !IsNexaverseServer(server.Name)).ToList();
+                if (game.WorldWarII) servers = servers.Where(server => IsNexaverseServer(server.Name)).ToList();
                 fetched = DateTime.Now;
                 string previousRegion = regions.Text;
                 regions.Items.Clear();
