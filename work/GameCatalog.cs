@@ -195,6 +195,7 @@ partial class Launcher {
         if (game.WorldWarII) PreparingWorldWarII = true;
         try {
             if (!File.Exists(client)) { OpenTarget(original); return; }
+            if (game.Horizon) BlackOpsIIInstaller.ApplyHorizonClientSettings(folder);
             if (selected == "plutonium.exe") {
                 StartPlutonium(game,mode,folder,client);
                 return;
@@ -225,6 +226,7 @@ partial class Launcher {
                 : game.DefaultArguments;
             if (game.ModeArguments.Length > mode) args = (args + " " + game.ModeArguments[mode]).Trim();
             if (game.WorldWarII) args += " +set cg_unlockall_items 0 +set cg_unlockall_loot 0 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1";
+            if (game.Horizon) args += " +set ui_unlockall 0 +set cg_unlockall_items 0 +set cg_unlockall_loot 0 +set cg_unlockall_classes 0";
             OpenTarget(client,args);
         } catch (Exception ex) { Error("Could not open the game client.",ex); }
         finally { if (game.WorldWarII) PreparingWorldWarII = false; }
