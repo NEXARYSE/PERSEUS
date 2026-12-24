@@ -13,8 +13,8 @@ using System.Windows.Forms;
 
 partial class Launcher {
     sealed class ListedServer {
-        public string Address, Name, Map, Mode, GameType, Region, Badge, Note, Discord;
-        public int Players, Capacity, Ping;
+        public string Address, Name, Map, Mode, GameType, Region, Badge, Note, Discord, GameTypeLabel;
+        public int Players, Capacity, Ping, Bots;
         public int FeaturedRank = -1;
     }
 

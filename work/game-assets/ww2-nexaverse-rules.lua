@@ -18,11 +18,14 @@ _G.__nexaverse_rules_loaded = true
 -- __NEXAVERSE_NAME_BLOCK__
 -- __NEXAVERSE_CONNECT_BLOCK__
 
--- Server browser filter: only the Nexaverse VPS servers are shown. The launcher
--- writes the allowed server hosts and addresses from the gate URL and the live
--- server list. Headquarters (private HQ) entries stay in the HQ browser only.
+-- Server browser: only the Nexaverse VPS servers are shown, and every live Nexaverse
+-- server appears at once. The launcher writes the allowed server hosts and addresses
+-- and starter rows from the gate URL and the live server list. S2x still probes the
+-- favorite servers in the background, then its live rows replace the starter rows.
+-- Headquarters (private HQ) entries stay in the HQ browser only.
 local nv_allowed_server_hosts = {}
 local nv_allowed_server_addresses = {}
+local nv_browser_servers = {}
 -- __NEXAVERSE_SERVERS_BLOCK__
 local function nv_server_address_allowed(address)
     if type(address) ~= "string" then return false end
@@ -31,33 +34,89 @@ local function nv_server_address_allowed(address)
     local host = string.match(key, "^([^:]+):")
     return host ~= nil and nv_allowed_server_hosts[host] == true
 end
-local function nv_filter_server_list(servers)
-    if type(servers) ~= "table" then return servers end
+local function nv_zombies_mode()
+    if type(Engine) ~= "table" or type(Engine.IsZombiesMode) ~= "function" then return false end
+    local ok, value = pcall(Engine.IsZombiesMode)
+    return ok and value == true
+end
+local function nv_copy_server(entry)
+    local copy = {}
+    for key, value in pairs(entry) do copy[key] = value end
+    return copy
+end
+local function nv_merge_server_list(servers)
     local out = {}
-    for _, server in ipairs(servers) do
-        if type(server) == "table" then
-            if server.headquarters == true or nv_server_address_allowed(server.address) then
-                out[#out + 1] = server
+    local positions = {}
+    if type(servers) == "table" then
+        for _, server in ipairs(servers) do
+            if type(server) == "table" then
+                if server.headquarters == true or nv_server_address_allowed(server.address) then
+                    out[#out + 1] = server
+                    if type(server.address) == "string" then
+                        positions[string.lower(server.address)] = #out
+                    end
+                end
+            end
+        end
+    end
+    local mode = nv_zombies_mode() and "zm" or "mp"
+    for _, entry in ipairs(nv_browser_servers) do
+        if type(entry) == "table" and entry.mode == mode and entry.online == true
+            and nv_server_address_allowed(entry.address) then
+            local key = string.lower(entry.address)
+            local position = positions[key]
+            if position == nil then
+                out[#out + 1] = nv_copy_server(entry)
+                positions[key] = #out
+            elseif out[position].online ~= true then
+                out[position] = nv_copy_server(entry)
             end
         end
     end
     return out
 end
+local nv_snapshot_wrapper = nil
 local function nv_install_server_filter()
-    if _G.__nv_server_filter_installed then return end
     if type(Lobby) ~= "table" or type(Lobby.GetServerSnapshot) ~= "function" then return end
-    _G.__nv_server_filter_installed = true
+    if Lobby.GetServerSnapshot == nv_snapshot_wrapper then return end
     local orig_snapshot = Lobby.GetServerSnapshot
-    Lobby.GetServerSnapshot = function(...)
+    local wrapped = function(...)
         local snapshot = orig_snapshot(...)
-        if type(snapshot) == "table" and type(snapshot.servers) == "table" then
-            local ok, filtered = pcall(nv_filter_server_list, snapshot.servers)
-            if ok and type(filtered) == "table" then snapshot.servers = filtered end
-        end
+        if type(snapshot) ~= "table" then snapshot = {} end
+        local ok, merged = pcall(nv_merge_server_list, snapshot.servers)
+        if ok and type(merged) == "table" then snapshot.servers = merged end
         return snapshot
     end
+    nv_snapshot_wrapper = wrapped
+    Lobby.GetServerSnapshot = wrapped
 end
-pcall(nv_install_server_filter)
+local nv_join_wrapper = nil
+local function nv_join_allowed_address(address)
+    if type(address) ~= "string" or not string.match(address, "^%d+%.%d+%.%d+%.%d+:%d+$") then return false end
+    if not nv_server_address_allowed(address) then return false end
+    if type(Engine) ~= "table" or type(Engine.Exec) ~= "function" then return false end
+    local ok = pcall(Engine.Exec, "connect " .. address)
+    return ok
+end
+local function nv_install_join_wrapper()
+    if type(Lobby) ~= "table" or type(Lobby.JoinServerAddress) ~= "function" then return end
+    if Lobby.JoinServerAddress == nv_join_wrapper then return end
+    local orig_join = Lobby.JoinServerAddress
+    local wrapped = function(address)
+        local ok, result = pcall(orig_join, address)
+        if ok and result then return result end
+        if nv_join_allowed_address(address) then return true end
+        if ok then return result end
+        return false
+    end
+    nv_join_wrapper = wrapped
+    Lobby.JoinServerAddress = wrapped
+end
+local function nv_install_browser_wrappers()
+    pcall(nv_install_server_filter)
+    pcall(nv_install_join_wrapper)
+end
+nv_install_browser_wrappers()
 
 -- Proven legit player flag and completed Nexaverse match count. Nexaverse.exe
 -- replaces the marker line below with the values from the join gate (the server
@@ -2381,7 +2440,7 @@ local nv_last_top_debug = nil
 local function nv_poll_quick_access()
     local top = nv_top_menu()
     -- Anti-cheat and XP rules keep running for the whole game session.
-    pcall(nv_install_server_filter)
+    pcall(nv_install_browser_wrappers)
     pcall(nv_install_pause_gamepad_hook)
     pcall(nv_force_unlock_off)
     pcall(nv_force_loot_rarity)

@@ -32,15 +32,16 @@ partial class Launcher {
             if (parts.Length != 2 || parts[0] != WorldWarIIHost || !IPAddress.TryParse(parts[0],out ip) ||
                 !Int32.TryParse(parts[1],NumberStyles.None,CultureInfo.InvariantCulture,out port) || port < 1 || port > 65535) continue;
             address = WorldWarIIHost + ":" + port.ToString(CultureInfo.InvariantCulture);
-            if (!seen.Add(address)) continue;
             string name = ServerText(row,"name"), label = ServerText(row,"label");
             if (!IsNexaverseServer(name)) continue;
+            if (!seen.Add(address)) continue;
             string mode = ServerText(row,"mode"), type = ServerText(row,"gametype");
             result.Add(new ListedServer {
                 Address = address, Name = name + (label.Length == 0 ? "" : " | " + label),
                 Map = ServerText(row,"map"), Mode = mode.IndexOf("zombie",StringComparison.OrdinalIgnoreCase) >= 0 ||
                     type.IndexOf("zombie",StringComparison.OrdinalIgnoreCase) >= 0 ? "ZM" : "MP",
-                GameType = type.ToUpperInvariant(), Region = "", Ping = -1,
+                GameType = type.ToUpperInvariant(), GameTypeLabel = mode.Length > 0 ? mode : label.Length > 0 ? label : type,
+                Region = "", Ping = -1, Bots = Math.Max(0,ServerNumber(row,"bots")),
                 Players = Math.Max(0,ServerNumber(row,"players")), Capacity = Math.Max(0,ServerNumber(row,"maxPlayers")),
                 Badge = "OFFICIAL", Note = "Nexaverse", FeaturedRank = -1
             });
@@ -55,16 +56,43 @@ partial class Launcher {
         }
     }
 
-    static string BuildWorldWarIIRules(string playerName) {
+    static string BuildWorldWarIIRules(string playerName,List<ListedServer> servers) {
         // The allowlist is the same dedicated Nexaverse host used by the uploaded launcher.
         // Do not invent a verified-match count or reset an existing player's progression.
         return WorldWarIIResource("ww2-nexaverse-rules.lua")
-            .Replace("-- __NEXAVERSE_SERVERS_BLOCK__","nv_allowed_server_hosts[\"" + WorldWarIIHost + "\"] = true")
+            .Replace("-- __NEXAVERSE_SERVERS_BLOCK__",BuildWorldWarIIBrowserRows(servers))
             .Replace("-- __NEXAVERSE_NAME_BLOCK__",String.IsNullOrWhiteSpace(playerName) ? "" :
                 "if Engine and Engine.SetDvarString then pcall(Engine.SetDvarString, \"name\", \"" +
                 EscapeWorldWarIILua(playerName) + "\") end")
             .Replace("-- __NEXAVERSE_CONNECT_BLOCK__","local function nv_try_connect() end")
             .Replace("-- __NEXAVERSE_LEGIT_BLOCK__","");
+    }
+
+    static string WorldWarIILuaString(string value) { return "\"" + EscapeWorldWarIILua(value ?? "") + "\""; }
+
+    static string BuildWorldWarIIBrowserRows(List<ListedServer> servers) {
+        var block = new StringBuilder("nv_allowed_server_hosts[\"" + WorldWarIIHost + "\"] = true\n");
+        if (servers == null || servers.Count == 0) return block.ToString();
+        var labels = new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(WorldWarIIResource("ww2-map-labels.json"));
+        foreach (var server in servers) {
+            string map;
+            if (!labels.TryGetValue(server.Map ?? "",out map)) map = server.Map;
+            long clients = Math.Min(Int32.MaxValue,(long)server.Players + server.Bots);
+            string status = server.Capacity > 0 && server.Players >= server.Capacity ? "Full" : "Joinable";
+            block.Append("nv_allowed_server_addresses[").Append(WorldWarIILuaString(server.Address)).Append("] = true\n")
+                .Append("nv_browser_servers[#nv_browser_servers + 1] = { address = ").Append(WorldWarIILuaString(server.Address))
+                .Append(", hostname = ").Append(WorldWarIILuaString(server.Name))
+                .Append(", map = ").Append(WorldWarIILuaString(map))
+                .Append(", mapReference = ").Append(WorldWarIILuaString(server.Map))
+                .Append(", gametype = ").Append(WorldWarIILuaString(server.GameTypeLabel ?? server.GameType))
+                .Append(", clients = ").Append(clients.ToString(CultureInfo.InvariantCulture))
+                .Append(", bots = ").Append(server.Bots.ToString(CultureInfo.InvariantCulture))
+                .Append(", maxClients = ").Append(server.Capacity.ToString(CultureInfo.InvariantCulture))
+                .Append(", ping = 0, status = ").Append(WorldWarIILuaString(status))
+                .Append(", online = true, favorite = true, headquarters = false, mode = ")
+                .Append(WorldWarIILuaString(server.Mode.ToLowerInvariant())).Append(" }\n");
+        }
+        return block.ToString();
     }
 
     static string EscapeWorldWarIILua(string value) {
@@ -94,9 +122,10 @@ partial class Launcher {
 
     async Task PrepareWorldWarII(string root,int mode) {
         if (mode == 0) return;
+        var servers = new List<ListedServer>();
         if (!Offline) {
             try {
-                var servers = ReadWorldWarIIServers(await PlayerCountsClient.GetStringAsync(WorldWarIIServerFeed));
+                servers = ReadWorldWarIIServers(await PlayerCountsClient.GetStringAsync(WorldWarIIServerFeed));
                 if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
                     throw new IOException("Close WWII before starting it again.");
                 WriteWorldWarIIFavorites(root,servers);
@@ -107,7 +136,7 @@ partial class Launcher {
         }
         if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
             throw new IOException("Close WWII before starting it again.");
-        BlackOpsIIInstaller.WriteWorldWarIIClientText(root,"data/ui_scripts/mp/perseus_nexaverse/__init__.lua",BuildWorldWarIIRules(Data.PlayerName));
+        BlackOpsIIInstaller.WriteWorldWarIIClientText(root,"data/ui_scripts/mp/perseus_nexaverse/__init__.lua",BuildWorldWarIIRules(Data.PlayerName,servers));
         BlackOpsIIInstaller.WriteWorldWarIIClientText(root,"data/scripts/mp/nexaverse_xp.gsc",WorldWarIIResource("ww2-nexaverse-xp.gsc"));
     }
 }

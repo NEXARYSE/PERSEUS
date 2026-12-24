@@ -19,3 +19,9 @@ This release is not a fully verified replacement: the missing account/pass flow 
 Build: `outputs/PERSEUS-1.0.22/PERSEUS.exe`
 
 SHA-256: `D664AE47D0D0FC0BC8ABAFDB62CD207C345F8E63658D09C44804C585A7576196`
+
+## 1.0.27 browser/join update
+
+Imported the new supplied build's starter-row merge and join fallback. Its S2x/game manifests and XP script are unchanged. PERSEUS now injects validated mode-specific starter rows, bot/human counts, display map names and raw reference IDs into the updated Lua template. Native online rows take precedence, startup-replaced hooks are reinstalled, and native join success is preserved before attempting the fallback command.
+
+The live feed reports 19 online entries. Automated tests include the actual native browser model and pass for sorting/filtering/selection, merged rows, data escaping, mode separation and join command dispatch. There was no new live match-entry test. The earlier account/pass flow remains unintegrated; command dispatch and seeded online status do not prove connection success. Seed ping zero is a placeholder. HorizonMW stock Unlock All/Stats restoration remains enabled.
