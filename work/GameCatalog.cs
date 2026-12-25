@@ -339,10 +339,6 @@ partial class Launcher {
 
     void ShowCatalogSetup(CatalogGame game) {
         if (game.BattleCat) { ShowBattleCatInstall(game); return; }
-        if (game.Horizon && !Offline) {
-            ShowCatalogInstallOptions(game);
-            return;
-        }
         bool downloadSelected;
         using (var dialog = CatalogDialog(T("Setup") + " " + game.Title,520,292)) {
             var options = new List<RadioButton>();
@@ -383,12 +379,16 @@ partial class Launcher {
     void ShowCatalogInstallOptions(CatalogGame game) {
         Func<string> destination;
         Func<string[]> selection;
+        bool back = false;
         using (var dialog = CreateInstallOptions(game,out destination,out selection))
         using (var shade = new InstallBackdrop(Bounds)) {
             shade.Show(this);
-            if (dialog.ShowDialog(shade) == DialogResult.OK)
+            var result = dialog.ShowDialog(shade);
+            back = result == DialogResult.Retry;
+            if (result == DialogResult.OK)
                 StartCatalogDownload(game,destination(),selection());
         }
+        if (back) ShowCatalogSetup(game);
     }
 
     Panel InstallBox(int y,int height) {
@@ -565,6 +565,10 @@ partial class Launcher {
         dialog.Controls.AddRange(new Control[] {locationBox,InstallCaption("Manage Install",24,203),components,
             InstallCaption("Download info",24,infoTop),info});
         var install = CatalogDialogButtons(dialog,"Install");
+        var back = Action("Back",delegate { dialog.DialogResult = DialogResult.Retry; });
+        back.AutoSize = false;
+        back.SetBounds(24,install.Top+7,96,39);
+        dialog.Controls.Add(back);
         install.Enabled = false;
         path.TextChanged += delegate {
             install.Enabled = !String.IsNullOrWhiteSpace(path.Text);
