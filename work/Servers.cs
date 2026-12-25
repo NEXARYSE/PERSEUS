@@ -395,10 +395,10 @@ partial class Launcher {
             refresh.Enabled = false;
             filter();
             try {
-                var loaded = game.WorldWarII ? await FetchAllWorldWarIIServers() : ReadServerList(
-                    await PlayerCountsClient.GetStringAsync("https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]));
+                string json = await PlayerCountsClient.GetStringAsync(game.WorldWarII ? WorldWarIIServerFeed :
+                    "https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]);
                 if (container.IsDisposed) return;
-                servers = loaded;
+                servers = game.WorldWarII ? ReadWorldWarIIServers(json) : ReadServerList(json);
                 fetched = DateTime.Now;
                 string previousRegion = regions.Text;
                 regions.Items.Clear();

@@ -24,8 +24,8 @@ _G.__nexaverse_rules_loaded = true
 -- __NEXAVERSE_NAME_BLOCK__
 -- __NEXAVERSE_CONNECT_BLOCK__
 
--- Server browser: preserve every native community server. The launcher writes
--- the allowed fallback hosts and addresses
+-- Server browser: only the Nexaverse VPS servers are shown. The launcher writes
+-- the allowed hosts and addresses
 -- and starter rows from the gate URL and the live server list. S2x still probes the
 -- favorite servers in the background, then its live rows replace the starter rows.
 -- Headquarters (private HQ) entries stay in the HQ browser only.
@@ -56,9 +56,11 @@ local function nv_merge_server_list(servers)
     if type(servers) == "table" then
         for _, server in ipairs(servers) do
             if type(server) == "table" then
-                out[#out + 1] = server
-                if type(server.address) == "string" then
-                    positions[string.lower(server.address)] = #out
+                if server.headquarters == true or nv_server_address_allowed(server.address) then
+                    out[#out + 1] = server
+                    if type(server.address) == "string" then
+                        positions[string.lower(server.address)] = #out
+                    end
                 end
             end
         end

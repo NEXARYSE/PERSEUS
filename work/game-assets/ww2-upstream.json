@@ -1,13 +1,13 @@
 {
   "repository": "https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates",
   "feed": "https://raw.githubusercontent.com/alwaysbeast99-blip/nexaverse-ww2-updates/main/nexaverse-updates/latest.json",
-  "importedCommit": "9a4c92a31d5f9a2c8902819fc895b3b2fdf8565b",
-  "sourceLauncherVersion": "1.0.25",
-  "sourceLauncherSha256": "9275F31C304A78C52C604FA476C08FFEB1CC2BC5D8D7757DADDB091DE065BF38",
+  "importedCommit": "71278af9656dd377163193c5fd99f61b6ef5425e",
+  "sourceLauncherVersion": "1.0.26",
+  "sourceLauncherSha256": "F48B1DB9361D133137D9DB418CAC6F740DFA4F5F3A7F4E20AA124EB0A8343992",
   "sourceLauncherSize": 26834944,
   "importedResource": "NexaverseRules.lua",
   "nativeClientManifestChanged": false,
   "gameFileRowsChanged": false,
-  "sourceRelease": "https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates/releases/tag/v1.0.25",
-  "sourceArtifact": "https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates/releases/download/v1.0.25/Perseus.exe"
+  "sourceRelease": "https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates/releases/tag/v1.0.26",
+  "sourceArtifact": "https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates/releases/download/v1.0.26/WWII-Reloaded.exe"
 }

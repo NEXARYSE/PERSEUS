@@ -37,7 +37,7 @@ partial class Launcher {
         public bool ColdWar { get { return Id == "cw"; } }
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard"; } }
+        public bool DirectDownload { get { return !ColdWar && !WorldWarII && Id != "mw2019" && Id != "vanguard"; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
@@ -77,8 +77,7 @@ partial class Launcher {
             "iw7-mod.exe|iw7-mod.exe|iw7-mod.exe","sp|base|base",defaultArguments:"-noupdate"),
         new CatalogGame("mwr","Modern Warfare Remastered","h1_sp64_ship.exe|h1_mp64_ship.exe","h1-mod",
             "h1-mod.exe|h1-mod.exe","sp|base","-singleplayer|-multiplayer","-noupdate"),
-        new CatalogGame("ww2","World War II","s2_sp64_ship.exe|s2_mp64_ship.exe|s2_mp64_ship.exe",
-            "s2x","s2x.exe|s2x.exe|s2x.exe","sp|mp|mp","-singleplayer|-multiplayer|-zombies +zombiesMode 1","-noupdate"),
+        new CatalogGame("ww2","World War II","WWII-Reloaded.exe","WWII Reloaded","WWII-Reloaded.exe"),
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe",requiredComponents:"hmw"),
         new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
@@ -122,6 +121,7 @@ partial class Launcher {
 
     bool CatalogModeReady(CatalogGame game,int mode) {
         if (game.ColdWar) return LinkedGame;
+        if (game.WorldWarII) return File.Exists(WorldWarIIReloadedPath());
         if (game.Id == "vanguard") return false;
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
@@ -155,6 +155,7 @@ partial class Launcher {
     }
 
     void CatalogActivate(CatalogGame game) {
+        if (game.WorldWarII) { StartWorldWarIIReloaded(); return; }
         if (CatalogDownloadId == game.Id) return;
         if (!CatalogReady(game)) { ShowCatalogSetup(game); return; }
         if (game.Executables.Length == 1) { StartCatalogMode(game,0); return; }
@@ -186,6 +187,7 @@ partial class Launcher {
     }
 
     async void StartCatalogMode(CatalogGame game,int mode) {
+        if (game.WorldWarII) { StartWorldWarIIReloaded(); return; }
         if (game.ColdWar) { Play(); return; }
         string folder = CatalogFolder(game);
         string original = Path.Combine(folder,game.Executables[mode]);
@@ -318,6 +320,7 @@ partial class Launcher {
     }
 
     void ShowCatalogSetup(CatalogGame game) {
+        if (game.WorldWarII) { StartWorldWarIIReloaded(); return; }
         if (game.Horizon && !Offline) {
             ShowCatalogInstallOptions(game);
             return;
@@ -360,6 +363,7 @@ partial class Launcher {
     }
 
     void ShowCatalogInstallOptions(CatalogGame game) {
+        if (game.WorldWarII) { StartWorldWarIIReloaded(); return; }
         Func<string> destination;
         Func<string[]> selection;
         using (var dialog = CreateInstallOptions(game,out destination,out selection))
@@ -555,6 +559,7 @@ partial class Launcher {
     string InstallSize(long bytes) { return (bytes/1073741824d).ToString("N2",InterfaceCulture) + " GiB"; }
 
     async void StartCatalogDownload(CatalogGame game,string destination,string[] components,bool clientsOnly = false) {
+        if (game.WorldWarII) { StartWorldWarIIReloaded(); return; }
         if (CatalogDownload != null || Offline) return;
         var cancel = new CancellationTokenSource();
         CatalogDownload = cancel;
@@ -940,7 +945,7 @@ partial class Launcher {
             case "aw": return "Use exoskeleton abilities in the campaign, multiplayer, Survival, and Exo Zombies through S1x.";
             case "bo3": return "Play the Black Ops III campaign, multiplayer, and Zombies with the BOIII community client.";
             case "mwr": return "Play the remastered Modern Warfare campaign and Multiplayer with H1-Mod.";
-            case "ww2": return "Play the World War II campaign, Multiplayer, and Zombies with S2x.";
+            case "ww2": return "Install, update, sign in, and play World War II through WWII Reloaded. Its launcher opens in a separate window. Select your existing WWII folder there to reuse installed game files.";
             case "hmw": return "Play community multiplayer on the Modern Warfare Remastered engine with HorizonMW.";
             case "mw2r": return "Experience the Modern Warfare 2 campaign remastered with H2-Mod.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";

@@ -351,6 +351,19 @@ sealed class BlackOpsIIInstaller {
         else File.Move(target + ".part",target);
     }
 
+    internal static void RetireWorldWarIIManagedFile(string root,string relative,string resource,string prefix) {
+        string path = SafePath(root,relative);
+        if (!File.Exists(path)) return;
+        string expected;
+        using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream(resource))
+        using (var reader = new StreamReader(stream)) expected = reader.ReadToEnd();
+        string current = File.ReadAllText(path);
+        if (current.Replace("\r\n","\n") != expected.Replace("\r\n","\n") &&
+            (prefix == null || !current.StartsWith(prefix,StringComparison.Ordinal))) return;
+        string backup = SafePath(root,".perseus-retired/" + Guid.NewGuid().ToString("N") + "/" + relative);
+        File.Move(path,backup);
+    }
+
     static async Task CheckWorldWarIIMultiplayerSource(Entry file,CancellationToken token) {
         var checks = DownloadSources(file).Select(async source => {
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))

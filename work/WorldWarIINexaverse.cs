@@ -11,32 +11,123 @@ using System.Web.Script.Serialization;
 partial class Launcher {
     const string WorldWarIIHost = "194.156.89.66";
     const string WorldWarIIServerFeed = "http://194.156.89.66:27080/v1/servers";
-    const string WorldWarIIPublicFeed = "https://servers.cbservers.dev/v1/servers?game=s2x";
     bool PreparingWorldWarII;
 
-    static List<ListedServer> MergeWorldWarIIServers(List<ListedServer> publicServers,List<ListedServer> nexaverseServers) {
-        // Prefer public discovery rows for duplicate addresses; retain dedicated
-        // feed entries that have not appeared in public discovery yet.
-        return (publicServers ?? new List<ListedServer>()).Concat(nexaverseServers ?? new List<ListedServer>())
-            .GroupBy(server => server.Address,StringComparer.OrdinalIgnoreCase).Select(group => group.First()).ToList();
+    const string WorldWarIIReloadedFeed = "https://raw.githubusercontent.com/alwaysbeast99-blip/nexaverse-ww2-updates/main/nexaverse-updates/latest.json";
+
+    sealed class WorldWarIIReloadedRelease {
+        public string version { get; set; }
+        public string file { get; set; }
+        public string sha256 { get; set; }
+        public long size { get; set; }
     }
 
-    static async Task<List<ListedServer>> FetchWorldWarIIServerSource(bool dedicated) {
+    static WorldWarIIReloadedRelease ReadWorldWarIIReloadedRelease(string json) {
+        var release = new JavaScriptSerializer().Deserialize<WorldWarIIReloadedRelease>(json);
+        Version version;
+        if (release == null || release.file != "WWII-Reloaded.exe" ||
+            !System.Text.RegularExpressions.Regex.IsMatch(release.version ?? "",@"\A[0-9]+\.[0-9]+\.[0-9]+\z") ||
+            !Version.TryParse(release.version,out version) || version < new Version(1,0,26) ||
+            release.size <= 0 || release.size > 128 * 1024 * 1024 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(release.sha256 ?? "",@"\A[a-fA-F0-9]{64}\z"))
+            throw new InvalidDataException("The WWII Reloaded update feed is invalid.");
+        return release;
+    }
+
+    static string WorldWarIIReloadedPath() {
+        return Path.Combine(Folder,"ExternalClients","WWII-Reloaded","WWII-Reloaded.exe");
+    }
+
+    static Uri WorldWarIIReloadedDownload(WorldWarIIReloadedRelease release) {
+        return new Uri("https://github.com/alwaysbeast99-blip/nexaverse-ww2-updates/releases/download/v" +
+            release.version + "/WWII-Reloaded.exe");
+    }
+
+    static async Task EnsureWorldWarIIReloaded(string path,WorldWarIIReloadedRelease release,IProgress<long> progress) {
+        string digest = "sha256:" + release.sha256;
+        string directory = Path.GetDirectoryName(path);
+        EnsureWorldWarIIReloadedDirectory(directory);
+        RejectWorldWarIIReloadedLink(path);
+        if (File.Exists(path) && new FileInfo(path).Length == release.size && UpdateHashMatches(path,digest)) return;
+        string stage = path + "." + Guid.NewGuid().ToString("N") + ".part";
         try {
-            string json = await PlayerCountsClient.GetStringAsync(dedicated ? WorldWarIIServerFeed : WorldWarIIPublicFeed);
-            return dedicated ? ReadWorldWarIIServers(json) : ReadServerList(json);
-        } catch (System.Net.Http.HttpRequestException) { return null; }
-        catch (TaskCanceledException) { return null; }
-        catch (FormatException) { return null; }
-        catch (ArgumentException) { return null; }
-        catch (InvalidCastException) { return null; }
-        catch (KeyNotFoundException) { return null; }
+            await DownloadLauncherUpdate(WorldWarIIReloadedDownload(release),new GitHubAsset {
+                name = release.file, state = "uploaded", size = release.size, digest = digest
+            },stage,progress);
+            RejectWorldWarIIReloadedLink(path);
+            if (File.Exists(path)) File.Replace(stage,path,null); else File.Move(stage,path);
+        } finally { if (File.Exists(stage)) File.Delete(stage); }
     }
 
-    static async Task<List<ListedServer>> FetchAllWorldWarIIServers() {
-        var sources = await Task.WhenAll(FetchWorldWarIIServerSource(false),FetchWorldWarIIServerSource(true));
-        if (sources.All(source => source == null)) throw new System.Net.Http.HttpRequestException("WWII discovery sources are unavailable.");
-        return MergeWorldWarIIServers(sources[0],sources[1]);
+    static void RejectWorldWarIIReloadedLink(string path) {
+        if ((File.Exists(path) || Directory.Exists(path)) &&
+            (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("The WWII Reloaded folder contains a redirected path.");
+    }
+
+    static void EnsureWorldWarIIReloadedDirectory(string directory) {
+        string parent = Path.GetDirectoryName(directory);
+        if (!String.IsNullOrEmpty(parent)) EnsureWorldWarIIReloadedDirectory(parent);
+        if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
+        RejectWorldWarIIReloadedLink(directory);
+    }
+
+    static void RetireWorldWarIIManagedRules(string root) {
+        BlackOpsIIInstaller.RetireWorldWarIIManagedFile(root,"data/ui_scripts/mp/perseus_nexaverse/__init__.lua",
+            "ww2-nexaverse-rules.lua","-- Nexaverse client rules, extracted from the user-supplied launcher.");
+        BlackOpsIIInstaller.RetireWorldWarIIManagedFile(root,"data/ui_scripts/mp/perseus_servers/__init__.lua",
+            "ww2-nexaverse-servers.lua","-- PERSEUS retired the community-only visibility filter.");
+        BlackOpsIIInstaller.RetireWorldWarIIManagedFile(root,"data/scripts/mp/nexaverse_xp.gsc",
+            "ww2-nexaverse-xp.gsc",null);
+    }
+
+    async void StartWorldWarIIReloaded() {
+        if (PreparingWorldWarII) return;
+        if (Offline) { Error("WWII Reloaded needs an internet connection to check its current build and sign in.",null); return; }
+        if (CatalogDownload != null) { Error("Finish or cancel the current installation before opening WWII Reloaded.",null); return; }
+        if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0) {
+            Error("Close WWII before opening WWII Reloaded.",null); return;
+        }
+        if (System.Diagnostics.Process.GetProcessesByName("WWII-Reloaded").Length != 0) {
+            Error("WWII Reloaded is already open. Continue in its window.",null); return;
+        }
+        PreparingWorldWarII = true;
+        using (var dialog = CatalogDialog("WWII Reloaded",520,230)) {
+            dialog.ControlBox = false;
+            var status = Copy("Checking the official WWII Reloaded update feed...",10,Ink);
+            status.SetBounds(24,85,470,32);
+            var progress = new System.Windows.Forms.ProgressBar { Minimum = 0, Maximum = 100,
+                Bounds = new System.Drawing.Rectangle(24,125,470,24) };
+            var description = Copy("WWII Reloaded manages installation, Discord sign-in and game updates. Select your existing WWII folder there to reuse its files.",9,Muted);
+            description.MaximumSize = new System.Drawing.Size(470,0);
+            description.Location = new System.Drawing.Point(24,165);
+            dialog.Controls.AddRange(new System.Windows.Forms.Control[] {status,progress,description});
+            dialog.Show(this);
+            try {
+                string json;
+                using (var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) })
+                    json = await http.GetStringAsync(WorldWarIIReloadedFeed);
+                var release = ReadWorldWarIIReloadedRelease(json);
+                string path = WorldWarIIReloadedPath();
+                status.Text = "Preparing WWII Reloaded " + release.version + "...";
+                await EnsureWorldWarIIReloaded(path,release,new Progress<long>(bytes => {
+                    if (!progress.IsDisposed) progress.Value = (int)Math.Min(100,bytes * 100 / release.size);
+                }));
+                if (IsDisposed) return;
+                // Retire only known PERSEUS-managed scripts; leave profiles and
+                // game files for the upstream launcher to manage.
+                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"s2x");
+                RetireWorldWarIIManagedRules(appData);
+                var game = LauncherCatalog.Single(entry => entry.WorldWarII);
+                string installed = CatalogFolder(game);
+                if (Directory.Exists(installed)) RetireWorldWarIIManagedRules(Path.Combine(installed,".perseus-clients","s2x"));
+                dialog.Close();
+                OpenTarget(path,"--portable");
+                ShowPage();
+            } catch (Exception ex) {
+                if (!IsDisposed) Error("Could not open the official WWII Reloaded launcher.",ex);
+            } finally { PreparingWorldWarII = false; dialog.Close(); }
+        }
     }
 
     // The Nexaverse feed uses numeric IDs and a separate game port, unlike the public feed.
