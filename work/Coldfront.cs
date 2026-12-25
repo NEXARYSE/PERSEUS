@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.32";
+    public const string Version = "1.0.33";
 }
 
 public class LauncherData {
@@ -151,8 +151,8 @@ partial class Launcher : Form {
                 probe.Show();
                 var horizon = LauncherCatalog.Single(game => game.Horizon);
                 var wwiiReloaded = LauncherCatalog.Single(game => game.WorldWarII);
-                if (wwiiReloaded.DirectDownload || wwiiReloaded.Executables.Length != 1 ||
-                    wwiiReloaded.ClientModes[0] != "WWII-Reloaded.exe") Environment.Exit(205);
+                if (!wwiiReloaded.DirectDownload || wwiiReloaded.Executables.Length != 3 ||
+                    wwiiReloaded.ClientModes.Any(client => client != "s2x.exe")) Environment.Exit(205);
                 if (!horizon.DirectDownload || probe.CatalogActionLabel(horizon,false) != "Install") Environment.Exit(201);
                 Func<string> horizonDestination;
                 Func<string[]> horizonSelection;

@@ -1,7 +1,7 @@
--- Nexaverse client rules, extracted from the user-supplied launcher. PERSEUS writes this file to
--- %LOCALAPPDATA%/s2x/data/ui_scripts/mp/perseus_nexaverse/__init__.lua before the game
--- starts. This PERSEUS-managed installation retains these rules. Other S2x
--- launches using this same runtime directory also load these rules.
+-- Nexaverse client rules. Nexaverse.exe writes this file to
+-- <gameFolder>\s2x\ui_scripts\mp\nexaverse\__init__.lua right before the game
+-- starts and deletes it again after the game exits, so CB Launcher and plain S2x
+-- launches never have the file and keep every stock rule.
 -- Rules: player name, unlock-all removed, class customization, direct server join,
 -- High supply-drop rarity (cg_lootRarityScale 3, the highest value the game accepts),
 -- aim assist, 100,000 CoD Points, quick access buttons
@@ -24,8 +24,8 @@ _G.__nexaverse_rules_loaded = true
 -- __NEXAVERSE_NAME_BLOCK__
 -- __NEXAVERSE_CONNECT_BLOCK__
 
--- Server browser: only the Nexaverse VPS servers are shown. The launcher writes
--- the allowed hosts and addresses
+-- Server browser: only the Nexaverse VPS servers are shown, and every live Nexaverse
+-- server appears at once. The launcher writes the allowed server hosts and addresses
 -- and starter rows from the gate URL and the live server list. S2x still probes the
 -- favorite servers in the background, then its live rows replace the starter rows.
 -- Headquarters (private HQ) entries stay in the HQ browser only.

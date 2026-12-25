@@ -188,8 +188,6 @@ sealed class BlackOpsIIInstaller {
                     await CheckWorldWarIIMultiplayerSource(multiplayer,token).ConfigureAwait(false);
             }
             await InstallFiles(root,files,progress,token,clientsOnly).ConfigureAwait(false);
-            if (game == "ww2")
-                ApplyWorldWarIIClientSettings(Path.Combine(root,".perseus-clients","s2x"));
             if (game == "hmw") RestoreHorizonClientSettings(root);
         },token);
     }
@@ -622,6 +620,18 @@ sealed class BlackOpsIIInstaller {
                 if (!File.Exists(path + ".perseus-original")) File.Copy(path,path + ".perseus-original");
             }
             File.Copy(source,path,true);
+        }
+    }
+
+    internal static void DeployExactWorldWarIIClient(string root,string target) {
+        foreach (var file in ReadEntries("ww2",new[] {"s2x"}).Where(entry => entry.ClientFile && entry.Path.StartsWith("data/",StringComparison.Ordinal))) {
+            string source = SafePath(root,file.Destination);
+            if (!Matches(source,file)) throw new InvalidDataException("The WWII runtime package does not match the upstream manifest: " + file.Path);
+            string destination = SafePath(target,file.Path);
+            if (Matches(destination,file)) continue;
+            string backup = SafePath(target,file.Path + ".perseus-original");
+            if (File.Exists(destination) && !File.Exists(backup)) File.Copy(destination,backup);
+            File.Copy(source,destination,true);
         }
     }
 

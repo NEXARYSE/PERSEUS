@@ -114,7 +114,7 @@ partial class Launcher {
             Action("Settings",delegate { Page = "Settings"; ShowPage(); })
         };
         buttons[0].Enabled = Directory.Exists(folder);
-        buttons[1].Enabled = (managed || game.WorldWarII) && !Offline && CatalogDownload == null;
+        buttons[1].Enabled = managed && !Offline && CatalogDownload == null;
         for (int i=0;i<buttons.Length;i++) {
             buttons[i].AutoSize = false;
             buttons[i].SetBounds(14,13+i*53,256,43);

@@ -1,5 +1,17 @@
 # WWII integration: 1.0.22
 
+## Current architecture: 1.0.33 / direct exact native package
+
+The user clarified that PERSEUS Play must start the game runtime, not a second launcher. The complete 1.0.26 executable was inspected to identify its runtime: `s2x.exe`, 10,740,224 bytes, SHA-1 `9D4258D73A85CA8B5DE9F601453AD1ADD62B8BD0`, with 38 supporting data files. The 40th JSON entry is manifest metadata. All 39 files in the local staging copy matched that source package; active `patches/unlocks.lua` differed because of our earlier override.
+
+The 1.0.33 installer no longer applies that override. Direct Play verifies/repairs the exact native package through the existing manifest installer, deploys only listed data paths, archives recognized old PERSEUS UI/filter overlays, prepares the rules and starts `s2x.exe` with the upstream mode/profile/options. An external launcher in the cache no longer makes WWII appear installed and is never opened by Play. In-launcher installation and verification are restored as well. The cached external executable and its portable settings are left alone, not deleted.
+
+The extracted NexaverseRules.lua template (SHA-256 `0400FA4BAABEFCD3F038798AE54BAD903A7A5043092736D63CE1930C74364F58`) is now included unchanged. Generated rules use the upstream game-local location, while the XP file uses its original global data location. Runtime rules still need dynamic player/feed state; PERSEUS does not have the complete upstream membership/pass flow and does not fabricate its eligibility state. No upstream profile-reset policy was copied. Exact static file/template identity is verified, but full account, join-pass, profile migration, cleanup watcher and completed-match behavior parity is not claimed.
+
+Validation: Windows compilation/full self-test; all 39 exact reference file hashes and sizes; real installer and manifest-only deploy preservation; unrelated staged-file exclusion; original rules template hash; all three direct launch configurations; an actual isolated executable probe demonstrating the runtime process path; existing Lua/native-browser regressions. Native gameplay and lobby admission remain unverified. Applied the manifest-listed package on this PC with S2x stopped, restoring the one differing unlocks.lua and verifying all 39 active file hashes. Profile files were not modified by that application.
+
+Release artifact: `outputs/PERSEUS-1.0.33/PERSEUS.exe`, SHA-256 `18F42E42ACC20F3603C6276377A00FDA8F95CC9BAB1E4F5B516916452CD952E5`.
+
 ## Active architecture: 1.0.32 / complete WWII Reloaded handoff
 
 The user's latest instructions explicitly request using his `WWII-Reloaded.exe` and changing installation behavior away from PERSEUS-managed S2x. This supersedes the earlier in-PERSEUS integration choice and the all-community visibility policy. PERSEUS now delegates WWII Install/Setup/Play/Verify/Manage Install to the complete upstream launcher in a separate window, using `--portable` so launcher account/settings data is isolated from PERSEUS. Users link an existing game folder inside WWII Reloaded. No existing game directory or player profile is removed by this code.
