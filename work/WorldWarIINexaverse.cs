@@ -18,7 +18,7 @@ partial class Launcher {
         string runtime = Path.Combine(folder,"s2x.exe");
         if (!File.Exists(runtime)) throw new FileNotFoundException("The WWII runtime is missing. Verify the installation.",runtime);
         string arguments = "-noupdate " + new[] {"-singleplayer","-multiplayer","-zombies +zombiesMode 1"}[mode] +
-            " -profile default +set cg_unlockall_items 0 +set cg_unlockall_loot 0 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1";
+            " +set cg_unlockall_items 0 +set cg_unlockall_loot 0 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1";
         return new System.Diagnostics.ProcessStartInfo(runtime,arguments) { WorkingDirectory = folder, UseShellExecute = true };
     }
 

@@ -1,5 +1,13 @@
 # WWII integration: 1.0.22
 
+## Profile-selection correction: 1.0.34
+
+Version 1.0.33 copied upstream's `-profile default` argument without its associated profile migration. This could open default instead of an existing selected named profile and appear to reset progress. It was a launch-selection regression, not a new profile deletion routine. Current direct Play omits that override and lets S2x use its saved selection. Preserve this fix during later imports; copying the upstream runtime does not require adopting its separate profile/reset policy.
+
+Local investigation found `profiles/profile.txt` still set to `nexaryse`; the named profile's progress files remained present and default had recent game writes. The user closed WWII, then all profile files and the selector were backed up before applying the fix. No profile files or stats were edited, deleted or merged. Other users of 1.0.33 could encounter the same selection symptom, but their data has not been inspected and recovery must not be guaranteed without evidence.
+
+Windows build/full self-test and exact provider-package/install/deploy tests pass. The three launch configurations and the actual isolated process launch probe now reject any `-profile` override. Native in-game rank/progress has not been rechecked. Artifact SHA-256 `76A3AFC08C27B5249A2A2A64BFF4D77ADD1EEADB148ACEAFF73E8D237CBBAC53`.
+
 ## Current architecture: 1.0.33 / direct exact native package
 
 The user clarified that PERSEUS Play must start the game runtime, not a second launcher. The complete 1.0.26 executable was inspected to identify its runtime: `s2x.exe`, 10,740,224 bytes, SHA-1 `9D4258D73A85CA8B5DE9F601453AD1ADD62B8BD0`, with 38 supporting data files. The 40th JSON entry is manifest metadata. All 39 files in the local staging copy matched that source package; active `patches/unlocks.lua` differed because of our earlier override.

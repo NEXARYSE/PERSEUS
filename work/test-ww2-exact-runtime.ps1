@@ -43,7 +43,7 @@ Assert ((Get-FileHash $sourceRules).Hash -eq (Get-FileHash work/game-assets/ww2-
 foreach($mode in 0,1,2) {
     $info=$start.Invoke($null,[object[]]@([string]$root,[int]$mode))
     Assert ($info.FileName -eq (Join-Path $root 's2x.exe') -and $info.WorkingDirectory -eq $root) 'Play targets a launcher instead of the native runtime'
-    Assert ($info.Arguments.Contains('-profile default') -and $info.Arguments.Contains(@('-singleplayer','-multiplayer','-zombies +zombiesMode 1')[$mode])) 'Incorrect upstream runtime arguments'
+    Assert (!$info.Arguments.Contains('-profile') -and $info.Arguments.Contains(@('-singleplayer','-multiplayer','-zombies +zombiesMode 1')[$mode])) 'Runtime launch overrides the saved profile or drops the selected game mode'
 }
 $probeRoot=Join-Path $root 'launch-probe'
 [IO.Directory]::CreateDirectory($probeRoot)|Out-Null
@@ -64,7 +64,7 @@ $process=[Diagnostics.Process]::Start($probeStart)
 Assert ($process.WaitForExit(5000) -and $process.ExitCode -eq 0) 'Direct runtime launch probe did not complete'
 $process.Dispose()
 $arguments=Get-Content (Join-Path $probeRoot 'runtime-started.txt') -Raw
-Assert ($arguments.Contains('-multiplayer') -and $arguments.Contains('default')) 'Direct launch dropped mode/profile arguments'
+Assert ($arguments.Contains('-multiplayer') -and !$arguments.Contains('-profile')) 'Direct launch dropped its mode or forced a different profile'
 $catalog=$type.GetField('LauncherCatalog',$flags).GetValue($null)
 $game=@($catalog|Where-Object {$_.GetType().GetField('Id').GetValue($_) -eq 'ww2'})[0]
 Assert ($game.GetType().GetProperty('DirectDownload').GetValue($game,$null)) 'WWII installer still delegates to a second launcher'
