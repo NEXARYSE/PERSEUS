@@ -202,7 +202,7 @@ partial class Launcher {
                 RetireWorldWarIILegacyRules(Path.Combine(folder,".perseus-clients","s2x"));
             }
             if (!File.Exists(client)) { OpenTarget(original); return; }
-            if (game.Horizon) BlackOpsIIInstaller.RestoreHorizonClientSettings(folder);
+            if (game.Horizon) BlackOpsIIInstaller.ApplyHorizonClientSettings(folder);
             if (selected == "plutonium.exe") {
                 StartPlutonium(game,mode,folder,client);
                 return;
@@ -233,7 +233,7 @@ partial class Launcher {
                 : game.Id == "coduo" ? "+set com_hunkmegs 512 +set r_lodbias -1000"
                 : game.DefaultArguments;
             if (game.ModeArguments.Length > mode) args = (args + " " + game.ModeArguments[mode]).Trim();
-            if (game.WorldWarII) args += " +set cg_unlockall_items 0 +set cg_unlockall_loot 0 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1";
+            if (game.WorldWarII) args += " +set cg_unlockall_items 1 +set cg_unlockall_loot 1 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1";
             if (game.WorldWarII) {
                 var runtimeStart = WorldWarIIRuntimeStartInfo(folder,mode);
                 OpenTarget(runtimeStart.FileName,runtimeStart.Arguments);

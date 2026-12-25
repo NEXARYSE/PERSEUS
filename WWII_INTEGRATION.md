@@ -107,3 +107,13 @@ The live feed reports 19 online entries. Automated tests include the actual nati
 ## 1.0.35 future Discord gate integration
 
 The optional client-side Discord membership and join-pass flow is now implemented. It remains disabled by default pending an owner-supplied HTTPS gate and live verification. See [WWII_DISCORD.md](WWII_DISCORD.md) for the flow, configuration, test evidence and remaining deployment dependency. Runtime/profile behavior is preserved; this is not yet a verified live connection fix.
+
+## 1.0.36 server visibility and separate game policies
+
+WWII now uses the public community server list, excluding Nexaverse names (including color-coded names) and the known dedicated host 194.156.89.66. Its player count uses the same filtered records. In-game snapshot and native model/Favorites views exclude the same entries and preserve community rows; wrappers can reinstall after native startup. No new Nexaverse seed rows or favorites are added. Saved favorites/profile files are preserved. Native community discovery is enabled at launch.
+
+The upstream Lua resource remains byte-identical for provenance, while generated launch rules replace the Nexaverse-only filter and remove its Unlock All dvar/command/menu restrictions. WWII starts with item/loot Unlock All enabled; stock Unlocks controls remain accessible. The optional Discord authorization implementation is retained for future development but no longer invoked by WWII Play, since the targeted Nexaverse servers are hidden.
+
+HorizonMW has the previous tested Unlock All-only policy restored on install/verify and Play. Its Stats editor and Personalization remain accessible. The original supported client is backed up and verified; recognized prior PERSEUS policies are restored before the unlock-only policy is applied. Unknown client versions are rejected without patching. No profile reset or level/prestige changes are performed by deployment.
+
+Validation: Windows compilation/self-test; WWII launcher/native snapshot/native model/Favorites exclusion and Unlocks controls; existing vote/prestige/reward-command tests; exact 39-file runtime/direct-launch/profile-selection regressions; HMW exact policy/backup/profile/repeat-application and Personalization/Stats route tests; migration/restoration tests. Native games were not executed for this change, so no live menu, progression or match-admission claim is made. Restart the game after updating PERSEUS to load the new policy.

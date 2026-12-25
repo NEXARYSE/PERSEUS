@@ -52,7 +52,7 @@ partial class Launcher {
         string runtime = Path.Combine(folder,"s2x.exe");
         if (!File.Exists(runtime)) throw new FileNotFoundException("The WWII runtime is missing. Verify the installation.",runtime);
         string arguments = "-noupdate " + new[] {"-singleplayer","-multiplayer","-zombies +zombiesMode 1"}[mode] +
-            " +set cg_unlockall_items 0 +set cg_unlockall_loot 0 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1";
+            " +set cg_unlockall_items 1 +set cg_unlockall_loot 1 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1 +set master_server_enable 1";
         return new System.Diagnostics.ProcessStartInfo(runtime,arguments) { WorkingDirectory = folder, UseShellExecute = true };
     }
 
@@ -107,9 +107,14 @@ partial class Launcher {
     }
 
     static string BuildWorldWarIIRules(string playerName,List<ListedServer> servers) {
-        // The allowlist is the same dedicated Nexaverse host used by the uploaded launcher.
-        // Do not invent a verified-match count or reset an existing player's progression.
-        return WorldWarIIResource("ww2-nexaverse-rules.lua")
+        string rules = WorldWarIIResource("ww2-nexaverse-rules.lua");
+        rules = ReplaceWorldWarIIRuleSection(rules,"-- Server browser:","-- Proven legit player flag",
+            WorldWarIIResource("ww2-community-browser.lua"));
+        rules = ReplaceWorldWarIIRuleSection(rules,"-- Unlock-all is fully disabled","-- HQ supply-drop rarity",
+            "-- Stock S2x Unlocks controls are restored. No unlock dvars or commands are intercepted.\nlocal function nv_force_unlock_off() end\n");
+        rules = ReplaceWorldWarIIRuleSection(rules,"local function nv_is_unlocks_menu(name)","-- 100,000 CoD Points:",
+            "local function nv_is_unlocks_menu(name) return false end\nlocal function nv_strip_unlocks_tab(menu) end\n");
+        return rules
             .Replace("-- __NEXAVERSE_SERVERS_BLOCK__",BuildWorldWarIIBrowserRows(servers))
             .Replace("-- __NEXAVERSE_PRESTIGE_BLOCK__","nv_base_name = " + WorldWarIILuaString(
                 String.IsNullOrWhiteSpace(playerName) ? "" : playerName))
@@ -118,6 +123,13 @@ partial class Launcher {
                 EscapeWorldWarIILua(playerName) + "\") end")
             .Replace("-- __NEXAVERSE_CONNECT_BLOCK__","local function nv_try_connect() end\nlocal function nv_poll_connect() end")
             .Replace("-- __NEXAVERSE_LEGIT_BLOCK__","");
+    }
+
+    static string ReplaceWorldWarIIRuleSection(string rules,string start,string end,string replacement) {
+        int first = rules.IndexOf(start,StringComparison.Ordinal);
+        int last = first < 0 ? -1 : rules.IndexOf(end,first + start.Length,StringComparison.Ordinal);
+        if (first < 0 || last < 0) throw new InvalidDataException("The WWII policy template changed; verify the launcher update.");
+        return rules.Substring(0,first) + replacement + "\n" + rules.Substring(last);
     }
 
     static string BuildAuthorizedWorldWarIIRules(string playerName,List<ListedServer> servers,WorldWarIIAuth.JoinInfo authorization) {
@@ -180,25 +192,14 @@ partial class Launcher {
         }
     }
 
-    async Task PrepareWorldWarII(string root,int mode,string gameFolder) {
-        if (mode == 0) return;
-        var authorization = await AuthorizeWorldWarII();
+    Task PrepareWorldWarII(string root,int mode,string gameFolder) {
+        if (mode == 0) return Task.FromResult(0);
+        // Nexaverse is hidden; do not require its optional authorization to use community servers.
         if (IsDisposed) throw new OperationCanceledException();
-        var servers = new List<ListedServer>();
-        if (!Offline) {
-            try {
-                servers = ReadWorldWarIIServers(await PlayerCountsClient.GetStringAsync(WorldWarIIServerFeed));
-                if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
-                    throw new IOException("Close WWII before starting it again.");
-                WriteWorldWarIIFavorites(root,servers);
-            } catch (System.Net.Http.HttpRequestException) { /* Existing favorites still work during a feed outage. */ }
-            catch (TaskCanceledException) {}
-            catch (FormatException) {}
-            catch (ArgumentException) {}
-        }
         if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
             throw new IOException("Close WWII before starting it again.");
-        BlackOpsIIInstaller.WriteWorldWarIIClientText(gameFolder,"s2x/ui_scripts/mp/nexaverse/__init__.lua",BuildAuthorizedWorldWarIIRules(Data.PlayerName,servers,authorization));
+        BlackOpsIIInstaller.WriteWorldWarIIClientText(gameFolder,"s2x/ui_scripts/mp/nexaverse/__init__.lua",BuildWorldWarIIRules(Data.PlayerName,new List<ListedServer>()));
         BlackOpsIIInstaller.WriteWorldWarIIClientText(root,"data/scripts/mp/nexaverse_xp.gsc",WorldWarIIResource("ww2-nexaverse-xp.gsc"));
+        return Task.FromResult(0);
     }
 }

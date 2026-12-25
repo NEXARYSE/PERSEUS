@@ -27,6 +27,22 @@ partial class Launcher {
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }
 
+    static bool HiddenNexaverseServer(string name,string address) {
+        string plain = System.Text.RegularExpressions.Regex.Replace(name ?? "",@"\^[0-9]","");
+        return plain.IndexOf("nexaverse",StringComparison.OrdinalIgnoreCase) >= 0 ||
+            (address ?? "").StartsWith(WorldWarIIHost + ":",StringComparison.Ordinal);
+    }
+
+    static async Task<List<ListedServer>> FetchWorldWarIICommunityServers() {
+        Exception failure = null;
+        foreach (var domain in new[] {"cbservers.dev","cbservers.xyz"}) {
+            try { return ReadServerList(await PlayerCountsClient.GetStringAsync("https://servers." + domain + "/v1/servers?game=s2x")); }
+            catch (System.Net.Http.HttpRequestException ex) { failure = ex; }
+            catch (TaskCanceledException ex) { failure = ex; }
+        }
+        throw new System.Net.Http.HttpRequestException("Could not fetch the WWII community server list.",failure);
+    }
+
     void ShowServers() {
         var heading = PageHeading("Servers");
         heading.Tag = "SettingsHeading";
@@ -395,10 +411,10 @@ partial class Launcher {
             refresh.Enabled = false;
             filter();
             try {
-                string json = await PlayerCountsClient.GetStringAsync(game.WorldWarII ? WorldWarIIServerFeed :
-                    "https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]);
+                if (game.WorldWarII) servers = await FetchWorldWarIICommunityServers();
+                else servers = ReadServerList(await PlayerCountsClient.GetStringAsync(
+                    "https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]));
                 if (container.IsDisposed) return;
-                servers = game.WorldWarII ? ReadWorldWarIIServers(json) : ReadServerList(json);
                 fetched = DateTime.Now;
                 string previousRegion = regions.Text;
                 regions.Items.Clear();
@@ -457,6 +473,7 @@ partial class Launcher {
         var result = new List<ListedServer>();
         foreach (var entry in entries.OfType<Dictionary<string,object>>()) {
             string address = ServerText(entry,"id");
+            if (HiddenNexaverseServer(ServerText(entry,"name"),address)) continue;
             IPAddress ip;
             int port;
             string[] parts = address.Split(':');

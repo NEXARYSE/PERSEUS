@@ -79,7 +79,7 @@ partial class Launcher {
             if (results[0] != null) ServerCounts = results[0];
             if (results[1] != null) LauncherCounts = results[1];
             try {
-                var ww2 = ReadWorldWarIIServers(await PlayerCountsClient.GetStringAsync(WorldWarIIServerFeed));
+                var ww2 = await FetchWorldWarIICommunityServers();
                 ServerCounts["s2x"] = ww2.Sum(server => (long)server.Players);
             } catch (HttpRequestException) { ServerCounts.Remove("s2x"); }
             catch (TaskCanceledException) { ServerCounts.Remove("s2x"); }

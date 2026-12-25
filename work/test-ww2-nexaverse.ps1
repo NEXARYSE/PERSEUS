@@ -51,77 +51,8 @@ game={issingleplayer=function() return false end}
 Lobby={GetServerSnapshot=function() return {servers=nativeRows,marker='preserved'} end,
  JoinServerAddress=function() return false end}
 '@
-$checks=@'
-commands={}
-local snapshot=Lobby.GetServerSnapshot()
-assert(snapshot.marker=='preserved' and #snapshot.servers==2)
-local seed=snapshot.servers[1]
-assert(seed.address=='194.156.89.66:27016' and seed.clients==15 and seed.bots==15)
-assert(seed.map=='Shipment 1944' and seed.mapReference=='mp_shipment_s2')
-assert(seed.gametype=='Team Deathmatch' and seed.favorite and not seed.headquarters)
-assert(seed.ping==0) -- a placeholder; no latency has been measured for a seed
-nativeRows={
- {address='194.156.89.66:27016',online=true,ping=37,clients=4},
- {address='194.156.89.66:27034',online=false},
- {address='203.0.113.1:27015',online=true},
- {address='203.0.113.2:27015',online=true,headquarters=true}}
-snapshot=Lobby.GetServerSnapshot()
-assert(#snapshot.servers==3 and snapshot.servers[1].ping==37)
-assert(snapshot.servers[2].online and snapshot.servers[3].headquarters)
-assert(#nativeRows==4 and nativeRows[2].online==false)
-local wrapped=Lobby.GetServerSnapshot
-nv_install_browser_wrappers()
-assert(Lobby.GetServerSnapshot==wrapped)
-assert(Lobby.JoinServerAddress('194.156.89.66:27016')==true)
-assert(#commands==1 and commands[1]=='connect 194.156.89.66:27016')
-assert(Lobby.JoinServerAddress('203.0.113.1:27015')==false and #commands==1)
-assert(Lobby.JoinServerAddress('194.156.89.66:27016; invalid')==false and #commands==1)
--- Native startup replaces these functions after Lua loads.
-Lobby.GetServerSnapshot=function() return {} end
-Lobby.JoinServerAddress=function() return 'native-success' end
-nv_install_browser_wrappers()
-assert(#Lobby.GetServerSnapshot().servers==2)
-assert(Lobby.JoinServerAddress('194.156.89.66:27016')=='native-success' and #commands==1)
-zombies=true
-local zm=Lobby.GetServerSnapshot().servers
-assert(#zm==1 and zm[1].address=='194.156.89.66:27033')
-assert(zm[1].map=='The Final Reich' and zm[1].clients==2 and zm[1].bots==0)
-'@
-$null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$lua+"`n"+$checks)
-$nativeModel=Get-Content "$env:LOCALAPPDATA/s2x/data/ui_scripts/mp/find_match/s2x_server_browser_model.lua" -Raw
-$modelChecks=@'
-local model=(function()
-'@+"`n"+$nativeModel+"`nend)()`n"+@'
-local rows=Lobby.GetServerSnapshot().servers
-assert(#model.visibleServers(rows,false,1,1,false)==2)
-assert(#model.visibleServers(rows,true,1,1,false)==2)
-assert(#model.visibleServers(rows,false,2,1,false)==0) -- bots aren't human players
-assert(#model.visibleServers(rows,false,3,1,false)==1)
-zombies=true
-rows=Lobby.GetServerSnapshot().servers
-assert(#model.visibleServers(rows,false,1,1,false)==1)
-assert(#model.visibleServers(rows,false,2,1,false)==1)
-assert(model.selectionIndex(rows,'194.156.89.66:27033')==1)
-'@
-$null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$lua+"`n"+$modelChecks)
-# No successful feed means no fabricated online seed rows.
-$emptyList=$servers.GetType().GetConstructor([Type[]]@()).Invoke(@())
-$emptyLua=[string]$rules.Invoke($null,[object[]]@([string]'',$emptyList))
-$null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$emptyLua+"`nassert(#Lobby.GetServerSnapshot().servers==0)")
-# Keep untrusted labels as data rather than executable Lua.
-$unsafe=@{servers=@(@{name='Nexaverse 01';label='" ); error("injected"); --';mode='Team Deathmatch';map='mp_shipment_s2';port=27016;online=$true})}|ConvertTo-Json -Depth 4
-$unsafeServers=Read-Feed $unsafe
-$unsafeLua=[string]$rules.Invoke($null,[object[]]@([string]'',$unsafeServers.PSObject.BaseObject))
-$null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$unsafeLua+"`nassert(#Lobby.GetServerSnapshot().servers==1)")
-Write-Output 'PASS: dedicated feed parsing, bot/human seed counts, MP/Zombies separation, map labels/reference IDs, favorites, full Lua initialization, native browser-model sorting/filtering/selection, quoted labels, empty-feed behavior, native-row preference, offline-row replacement, HQ retention, wrapper reinstallation/idempotence, join fallback command, native join success preserved'
-if($Live) {
-    $json=(Invoke-WebRequest 'http://194.156.89.66:27080/v1/servers' -UseBasicParsing -TimeoutSec 10).Content
-    $liveServers=Read-Feed $json
-    Assert ($liveServers.Count -gt 0) 'No online Nexaverse lobbies'
-    $modes=$liveServers|ForEach-Object {Field $_ Mode}|Group-Object
-    Write-Output ('LIVE: '+$liveServers.Count+' online lobbies; '+(($modes|ForEach-Object {$_.Name+'='+$_.Count}) -join ', '))
-}
-Write-Output ('Fixtures: '+$root)
+# Browser behavior is now community-only with Nexaverse excluded.
+& (Join-Path $PSScriptRoot 'test-ww2-community.ps1') -MoonSharpPath $MoonSharpPath
 
 # Exercise the imported runtime helpers in their original lexical scope, without
 # adding test exports to the shipped Lua or claiming a native match test.

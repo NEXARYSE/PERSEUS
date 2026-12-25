@@ -188,8 +188,52 @@ sealed class BlackOpsIIInstaller {
                     await CheckWorldWarIIMultiplayerSource(multiplayer,token).ConfigureAwait(false);
             }
             await InstallFiles(root,files,progress,token,clientsOnly).ConfigureAwait(false);
-            if (game == "hmw") RestoreHorizonClientSettings(root);
+            if (game == "hmw") ApplyHorizonClientSettings(root);
         },token);
+    }
+
+    internal static void ApplyHorizonClientSettings(string root) {
+        RestoreHorizonClientSettings(root);
+        const string originalHash = "940E70C7DE65C04DFEFD844D4F626A3321DD2F48F962315C1FE60B8FC493FDB8";
+        const string replacementHash = "C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9";
+        const int offset = 11382996, capacity = 1603;
+        using (var gate = new Mutex(false,"Local\\PERSEUS-HMW-UnlockPolicy")) {
+            bool locked = false;
+            try {
+                try { locked = gate.WaitOne(TimeSpan.FromSeconds(10)); }
+                catch (AbandonedMutexException) { locked = true; }
+                if (!locked) throw new IOException("HorizonMW is already being prepared. Try again shortly.");
+                if (System.Diagnostics.Process.GetProcessesByName("hmw-mod").Length != 0)
+                    throw new IOException("Close HorizonMW before applying its client settings.");
+                string target = SafePath(root,"hmw-mod.exe");
+                byte[] bytes = File.ReadAllBytes(target);
+                string hash = HorizonClientHash(bytes);
+                if (hash == replacementHash) return;
+                if (hash != originalHash)
+                    throw new IOException("This HorizonMW client version is not supported by the Unlock All policy. Verify the installation through PERSEUS.");
+                string script;
+                using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream("hmw-no-unlockall.lua"))
+                using (var reader = new StreamReader(stream)) script = reader.ReadToEnd().Replace("\r\n","\n").TrimEnd('\r','\n') + "\n";
+                byte[] replacement = System.Text.Encoding.ASCII.GetBytes(script);
+                if (replacement.Length > capacity || bytes.Length < offset + capacity)
+                    throw new IOException("Invalid HorizonMW policy resource.");
+                string backup = SafePath(root,"hmw-mod.exe.perseus-unlocks-original");
+                if (File.Exists(backup) && HorizonClientHash(File.ReadAllBytes(backup)) != originalHash)
+                    throw new IOException("The HorizonMW original-client backup does not match this version.");
+                if (!File.Exists(backup)) File.Copy(target,backup);
+                for (int index = 0; index < capacity; index++) bytes[offset + index] = 32;
+                Array.Copy(replacement,0,bytes,offset,replacement.Length);
+                if (HorizonClientHash(bytes) != replacementHash)
+                    throw new IOException("HorizonMW policy verification failed; the client was not replaced.");
+                string temporary = SafePath(root,"hmw-mod.exe.perseus-policy.part");
+                try {
+                    File.WriteAllBytes(temporary,bytes);
+                    if (HorizonClientHash(File.ReadAllBytes(target)) != originalHash)
+                        throw new IOException("HorizonMW changed while its settings were being applied. Try again.");
+                    File.Replace(temporary,target,null);
+                } finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            } finally { if (locked) gate.ReleaseMutex(); }
+        }
     }
 
     // Undo only PERSEUS's recognized HMW policies. Stock and unrelated clients

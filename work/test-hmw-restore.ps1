@@ -9,8 +9,8 @@ $type=$assembly.GetType('BlackOpsIIInstaller')
 $flags=[Reflection.BindingFlags]'Static,NonPublic'
 $restore=$type.GetMethod('RestoreHorizonClientSettings',$flags)
 Assert ($null -ne $restore) 'Restore helper missing'
-Assert ($null -eq $type.GetMethod('ApplyHorizonClientSettings',$flags)) 'Old restriction helper is still present'
-Assert ($assembly.GetManifestResourceNames() -notcontains 'hmw-no-unlockall.lua') 'Restriction resource is still shipped'
+Assert ($null -ne $type.GetMethod('ApplyHorizonClientSettings',$flags)) 'Current unlock-only restriction helper missing'
+Assert ($assembly.GetManifestResourceNames() -contains 'hmw-no-unlockall.lua') 'Current unlock-only restriction resource missing'
 $root=Join-Path $env:TEMP ('perseus-hmw-restore-'+[guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($root)|Out-Null
 $releases=@(
@@ -74,5 +74,5 @@ $restore.Invoke($null,[object[]]@([string]$fresh))|Out-Null
 Assert ((Get-FileHash $freshFile -Algorithm SHA256).Hash -eq $originalHash) 'Fresh stock installation changed'
 Assert (!(Test-Path ($freshFile+'.perseus-unlocks-original'))) 'Fresh stock client required a managed backup'
 Write-Output 'PASS: fresh stock installation needs no migration or backup'
-Write-Output 'PASS: unrelated client untouched; previous restriction resource/helper removed'
+Write-Output 'PASS: restoration leaves unrelated clients untouched; current unlock-only policy tested separately'
 Write-Output ('Fixtures: '+$root)

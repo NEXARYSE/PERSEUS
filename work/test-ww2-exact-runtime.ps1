@@ -44,6 +44,8 @@ foreach($mode in 0,1,2) {
     $info=$start.Invoke($null,[object[]]@([string]$root,[int]$mode))
     Assert ($info.FileName -eq (Join-Path $root 's2x.exe') -and $info.WorkingDirectory -eq $root) 'Play targets a launcher instead of the native runtime'
     Assert (!$info.Arguments.Contains('-profile') -and $info.Arguments.Contains(@('-singleplayer','-multiplayer','-zombies +zombiesMode 1')[$mode])) 'Runtime launch overrides the saved profile or drops the selected game mode'
+    Assert ($info.Arguments.Contains('cg_unlockall_items 1') -and $info.Arguments.Contains('cg_unlockall_loot 1')) 'WWII Unlock All was not restored'
+    Assert ($info.Arguments.Contains('master_server_enable 1')) 'WWII community discovery was not enabled'
 }
 $probeRoot=Join-Path $root 'launch-probe'
 [IO.Directory]::CreateDirectory($probeRoot)|Out-Null

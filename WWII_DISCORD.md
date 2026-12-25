@@ -39,3 +39,7 @@ Do not enable this configuration while the endpoint is unavailable. Changing a l
 - `work/test-ww2-nexaverse.ps1` with MoonSharp: existing Lua/browser/name/favorites/reward-command regressions. Command execution in a fixture does not verify inventory changes or live server admission.
 
 Still unverified: real OAuth consent with the configured Discord application, real token refresh, owner-approved HTTPS gate, live Multiplayer admission, Zombies admission, server-confirmed progress and end-to-end session expiry behavior. This build is prepared for integration testing, not a claim that the earlier kick is fixed.
+
+## 1.0.36 community policy
+
+WWII Play no longer invokes this optional authorization flow because Nexaverse servers are excluded. The implementation and isolated tests remain available for future integration work; setting the documented endpoint alone does not re-enable the call in 1.0.36. Community servers do not inherit a Nexaverse Discord requirement.
