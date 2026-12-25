@@ -103,3 +103,7 @@ SHA-256: `D664AE47D0D0FC0BC8ABAFDB62CD207C345F8E63658D09C44804C585A7576196`
 Imported the new supplied build's starter-row merge and join fallback. Its S2x/game manifests and XP script are unchanged. PERSEUS now injects validated mode-specific starter rows, bot/human counts, display map names and raw reference IDs into the updated Lua template. Native online rows take precedence, startup-replaced hooks are reinstalled, and native join success is preserved before attempting the fallback command.
 
 The live feed reports 19 online entries. Automated tests include the actual native browser model and pass for sorting/filtering/selection, merged rows, data escaping, mode separation and join command dispatch. There was no new live match-entry test. The earlier account/pass flow remains unintegrated; command dispatch and seeded online status do not prove connection success. Seed ping zero is a placeholder. HorizonMW stock Unlock All/Stats restoration remains enabled.
+
+## 1.0.35 future Discord gate integration
+
+The optional client-side Discord membership and join-pass flow is now implemented. It remains disabled by default pending an owner-supplied HTTPS gate and live verification. See [WWII_DISCORD.md](WWII_DISCORD.md) for the flow, configuration, test evidence and remaining deployment dependency. Runtime/profile behavior is preserved; this is not yet a verified live connection fix.

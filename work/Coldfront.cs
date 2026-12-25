@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.34";
+    public const string Version = "1.0.35";
 }
 
 public class LauncherData {
@@ -789,6 +789,21 @@ partial class Launcher : Form {
                 probe.DiscordSettingsAction.PerformClick();
                 if (probe.DiscordPending != null) Environment.Exit(38);
                 Task.Run(() => probe.VerifyDiscordCallback()).GetAwaiter().GetResult();
+                string savedGate = Environment.GetEnvironmentVariable("PERSEUS_WWII_GATE_ORIGIN");
+                string gateFixture = Path.Combine(Folder,"wwii-gate-url.txt");
+                try {
+                    Environment.SetEnvironmentVariable("PERSEUS_WWII_GATE_ORIGIN",null);
+                    if (Task.Run(() => probe.AuthorizeWorldWarII()).GetAwaiter().GetResult() != null)
+                        throw new InvalidDataException("WWII gate was enabled without configuration.");
+                    File.WriteAllText(gateFixture,"http://gate.invalid/");
+                    bool rejectedGate = false;
+                    try { Task.Run(() => probe.AuthorizeWorldWarII()).GetAwaiter().GetResult(); }
+                    catch (InvalidOperationException) { rejectedGate = true; }
+                    if (!rejectedGate) throw new InvalidDataException("WWII accepted an insecure gate.");
+                } finally {
+                    if (File.Exists(gateFixture)) File.Delete(gateFixture);
+                    Environment.SetEnvironmentVariable("PERSEUS_WWII_GATE_ORIGIN",savedGate);
+                }
                 string originalFolder = Folder, originalState = State;
                 try {
                     Folder = Path.Combine(originalFolder,"other-windows-profile");
@@ -1268,7 +1283,7 @@ partial class Launcher : Form {
             if (RenderedPage == "Library" || (RenderedPage == "Servers" && ServerGame == null)) StartPlayerCountPolling();
         };
         Shown += delegate { GameStatusTimer.Start(); };
-        Disposed += delegate { if (DiscordPending != null) DiscordPending.Cancel(); GameStatusTimer.Dispose(); NavigationHints.Dispose(); };
+        Disposed += delegate { if (DiscordPending != null) DiscordPending.Cancel(); if (WorldWarIIAuthPending != null) WorldWarIIAuthPending.Cancel(); GameStatusTimer.Dispose(); NavigationHints.Dispose(); };
 
         Sidebar = new SidebarSurface(delegate { return Tactical; }, delegate { return !Tactical && !Dark && !NavyDark; }) {
             Dock = DockStyle.Fill, BackColor = Card, Padding = new Padding(11,17,11,10)
@@ -1839,7 +1854,12 @@ partial class Launcher : Form {
     void DiscordLinkAction(bool settings) {
         if (DiscordPending != null) { DiscordPending.Cancel(); return; }
         if (String.IsNullOrEmpty(Data.DiscordUserId)) { LinkDiscord(); return; }
-        if (settings) SaveDiscordProfile(null,null,Data.DiscordClientId);
+        if (settings) {
+            try {
+                if (File.Exists(DiscordTokenPath)) File.Delete(DiscordTokenPath);
+                SaveDiscordProfile(null,null,Data.DiscordClientId);
+            } catch (Exception ex) { Error("Could not unlink Discord.",ex); }
+        }
         else { Page = "Settings"; ShowPage(); }
     }
 
@@ -1877,7 +1897,7 @@ partial class Launcher : Form {
             content.MinimumSize = new Size(460,0);
             dialog.Controls.Add(content);
             content.Controls.Add(Copy("Link Discord",17,Ink,true));
-            var message = Copy("Continue to Discord to approve linking with PERSEUS.",10,Muted);
+            var message = Copy("Approve your identity and server membership access in Discord. PERSEUS stores tokens encrypted for your Windows account. If WWII server authorization is enabled, your token is sent to its configured HTTPS gate to request entry.",10,Muted);
             message.MaximumSize = new Size(410,0);
             content.Controls.Add(message);
             var next = Action("Continue with Discord",delegate { dialog.DialogResult = DialogResult.OK; },true);
@@ -1904,7 +1924,7 @@ partial class Launcher : Form {
             string state = OAuthRandom();
             string challenge;
             using (var hash = SHA256.Create()) challenge = Base64Url(hash.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
-            openBrowser("https://discord.com/oauth2/authorize?response_type=code&scope=identify&client_id=" + clientId +
+            openBrowser("https://discord.com/oauth2/authorize?response_type=code&scope=" + Uri.EscapeDataString(WorldWarIIAuth.Scopes) + "&client_id=" + clientId +
                 "&redirect_uri=" + Uri.EscapeDataString(callback.AbsoluteUri) + "&state=" + state +
                 "&code_challenge_method=S256&code_challenge=" + challenge);
             var timeout = Task.Delay(TimeSpan.FromMinutes(3),cancellation);
@@ -1917,7 +1937,7 @@ partial class Launcher : Form {
                 var responseContext = await incoming;
                 bool valid = responseContext.Request.HttpMethod == "GET" && responseContext.Request.Url.AbsolutePath == callback.AbsolutePath &&
                     responseContext.Request.QueryString["state"] == state;
-                byte[] response = Encoding.UTF8.GetBytes(T(valid ? "Return to the Cold War launcher." : "Invalid authorization request."));
+                byte[] response = Encoding.UTF8.GetBytes(T(valid ? "Return to PERSEUS." : "Invalid authorization request."));
                 responseContext.Response.StatusCode = valid ? 200 : 400;
                 responseContext.Response.ContentType = "text/plain; charset=utf-8";
                 string code = valid ? responseContext.Request.QueryString["code"] : null;
@@ -1979,21 +1999,30 @@ partial class Launcher : Form {
             string code = await RequestDiscordCode(clientId,verifier,pending.Token,new Uri(DiscordRedirect),delegate(string uri) { OpenTarget(uri); });
             if (String.IsNullOrEmpty(code) || IsDisposed || Offline) return;
             var serializer = new JavaScriptSerializer();
-            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) }) {
+            WorldWarIIAuth.Credentials credentials;
+            using (var handler = new HttpClientHandler { AllowAutoRedirect = false })
+            using (var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) }) {
                 using (var form = new FormUrlEncodedContent(new Dictionary<string,string> {
                     {"grant_type","authorization_code"}, {"client_id",clientId}, {"code",code},
                     {"redirect_uri",DiscordRedirect}, {"code_verifier",verifier}
                 }))
                 using (var token = await http.PostAsync("https://discord.com/api/v10/oauth2/token",form,pending.Token)) {
                     token.EnsureSuccessStatusCode();
-                    var data = serializer.Deserialize<Dictionary<string,object>>(await token.Content.ReadAsStringAsync());
-                    http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",(string)data["access_token"]);
+                    credentials = WorldWarIIAuth.Tokens(await token.Content.ReadAsStringAsync(),clientId,null,null);
+                    http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",credentials.Access);
                 }
                 using (var account = await http.GetAsync("https://discord.com/api/v10/users/@me",pending.Token)) {
                     account.EnsureSuccessStatusCode();
                     var profile = serializer.Deserialize<Dictionary<string,object>>(await account.Content.ReadAsStringAsync());
                     if (IsDisposed || Offline) return;
-                    SaveDiscordProfile((string)profile["id"],(string)profile["username"],clientId);
+                    credentials.User = (string)profile["id"];
+                    if (!Regex.IsMatch(credentials.User ?? "",@"\A[0-9]{16,22}\z"))
+                        throw new InvalidDataException("Discord returned an invalid account identity.");
+                    WorldWarIIAuth.Save(DiscordTokenPath,credentials);
+                    if (!SaveDiscordProfile(credentials.User,(string)profile["username"],clientId)) {
+                        File.Delete(DiscordTokenPath);
+                        throw new IOException("Could not save the Discord profile. Link Discord again.");
+                    }
                 }
             }
         } catch (OperationCanceledException) {
@@ -2007,17 +2036,19 @@ partial class Launcher : Form {
         }
         if (linkError != null && !IsDisposed) Error(T("Could not link Discord."),linkError);
     }
-    void SaveDiscordProfile(string id,string username,string clientId) {
+    bool SaveDiscordProfile(string id,string username,string clientId) {
         string previousId = Data.DiscordUserId, previousName = Data.DiscordUsername, previousClient = Data.DiscordClientId;
         Data.DiscordUserId = id;
         Data.DiscordUsername = username;
         Data.DiscordClientId = clientId;
         if (Save()) {
             RefreshDiscordLink();
+            return true;
         } else {
             Data.DiscordUserId = previousId;
             Data.DiscordUsername = previousName;
             Data.DiscordClientId = previousClient;
+            return false;
         }
     }
     void ShowSettings() {

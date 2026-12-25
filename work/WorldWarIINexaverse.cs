@@ -12,6 +12,40 @@ partial class Launcher {
     const string WorldWarIIHost = "194.156.89.66";
     const string WorldWarIIServerFeed = "http://194.156.89.66:27080/v1/servers";
     bool PreparingWorldWarII;
+    System.Threading.CancellationTokenSource WorldWarIIAuthPending;
+
+    static string DiscordTokenPath { get { return Path.Combine(Folder,"discord-oauth.dpapi"); } }
+
+    async Task<WorldWarIIAuth.JoinInfo> AuthorizeWorldWarII() {
+        // No gate is enabled implicitly. The owner currently advertises public, ungated servers.
+        string address = Environment.GetEnvironmentVariable("PERSEUS_WWII_GATE_ORIGIN");
+        string config = Path.Combine(Folder,"wwii-gate-url.txt");
+        if (String.IsNullOrWhiteSpace(address) && File.Exists(config)) address = File.ReadAllText(config).Trim();
+        if (String.IsNullOrWhiteSpace(address)) return null;
+        Uri gate = WorldWarIIAuth.Gate(address);
+        var credentials = WorldWarIIAuth.Load(DiscordTokenPath,Data.DiscordUserId,Data.DiscordClientId);
+        if (credentials == null)
+            throw new InvalidOperationException("Open Settings, unlink and link Discord again to authorize WWII. Older identity-only links need renewed consent.");
+        using (var handler = new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false })
+        using (var http = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) })
+        using (var pending = new System.Threading.CancellationTokenSource()) {
+            WorldWarIIAuthPending = pending;
+            string expectedUser = Data.DiscordUserId;
+            string expectedName = (Data.PlayerName ?? "").Trim();
+            try {
+                var result = await WorldWarIIAuth.Authorize(http,gate,credentials,expectedName,
+                    delegate(WorldWarIIAuth.Credentials updated) {
+                        if (Data.DiscordUserId != expectedUser || !File.Exists(DiscordTokenPath))
+                            throw new OperationCanceledException("Discord was unlinked during WWII authorization.");
+                        WorldWarIIAuth.Save(DiscordTokenPath,updated);
+                    },pending.Token);
+                if (Data.DiscordUserId != expectedUser || !File.Exists(DiscordTokenPath) ||
+                    (Data.PlayerName ?? "").Trim() != expectedName)
+                    throw new OperationCanceledException("Discord account or player name changed. Try WWII again.");
+                return result;
+            } finally { WorldWarIIAuthPending = null; }
+        }
+    }
 
     static System.Diagnostics.ProcessStartInfo WorldWarIIRuntimeStartInfo(string folder,int mode) {
         if (mode < 0 || mode > 2) throw new ArgumentOutOfRangeException("mode");
@@ -86,6 +120,14 @@ partial class Launcher {
             .Replace("-- __NEXAVERSE_LEGIT_BLOCK__","");
     }
 
+    static string BuildAuthorizedWorldWarIIRules(string playerName,List<ListedServer> servers,WorldWarIIAuth.JoinInfo authorization) {
+        string rules = BuildWorldWarIIRules(playerName,servers);
+        if (authorization == null) return rules;
+        // Replace only the source template's defaults, using server-confirmed values.
+        return rules.Replace("local nv_quad_eligible = false","local nv_quad_eligible = " + (authorization.Quad ? "true" : "false"))
+            .Replace("local nv_legit_matches = 0","local nv_legit_matches = " + authorization.Matches.ToString(CultureInfo.InvariantCulture));
+    }
+
     static string WorldWarIILuaString(string value) { return "\"" + EscapeWorldWarIILua(value ?? "") + "\""; }
 
     static string BuildWorldWarIIBrowserRows(List<ListedServer> servers) {
@@ -140,6 +182,8 @@ partial class Launcher {
 
     async Task PrepareWorldWarII(string root,int mode,string gameFolder) {
         if (mode == 0) return;
+        var authorization = await AuthorizeWorldWarII();
+        if (IsDisposed) throw new OperationCanceledException();
         var servers = new List<ListedServer>();
         if (!Offline) {
             try {
@@ -154,7 +198,7 @@ partial class Launcher {
         }
         if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
             throw new IOException("Close WWII before starting it again.");
-        BlackOpsIIInstaller.WriteWorldWarIIClientText(gameFolder,"s2x/ui_scripts/mp/nexaverse/__init__.lua",BuildWorldWarIIRules(Data.PlayerName,servers));
+        BlackOpsIIInstaller.WriteWorldWarIIClientText(gameFolder,"s2x/ui_scripts/mp/nexaverse/__init__.lua",BuildAuthorizedWorldWarIIRules(Data.PlayerName,servers,authorization));
         BlackOpsIIInstaller.WriteWorldWarIIClientText(root,"data/scripts/mp/nexaverse_xp.gsc",WorldWarIIResource("ww2-nexaverse-xp.gsc"));
     }
 }
