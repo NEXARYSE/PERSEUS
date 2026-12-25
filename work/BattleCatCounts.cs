@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+partial class Launcher {
+    const string BattleCatStatusUrl = "https://45.94.31.65/revival/v1/server";
+    long? BattleCatPlayers;
+    DateTimeOffset BattleCatCountChecked;
+    bool BattleCatCountLive, BattleCatCacheLoaded;
+    static readonly HttpClient BattleCatStatusClient = new HttpClient(new HttpClientHandler {AllowAutoRedirect=false}) {Timeout=TimeSpan.FromSeconds(6)};
+    static long ReadBattleCatPlayers(string json) {
+        var data=new JavaScriptSerializer {MaxJsonLength=65536}.DeserializeObject(json) as Dictionary<string,object>;
+        object protocol,version,capacity,active;
+        if(data==null || !data.TryGetValue("protocol",out protocol) || (protocol as string)!="xdefiant-revival" ||
+            !data.TryGetValue("protocolVersion",out version) || !(version is int) || ((int)version!=1 && (int)version!=2) ||
+            !data.TryGetValue("capacity",out capacity) || !(capacity is Dictionary<string,object>) ||
+            !((Dictionary<string,object>)capacity).TryGetValue("active",out active) || (!(active is int) && !(active is long)))
+            throw new FormatException("BattleCat did not supply an active-player count.");
+        long count=Convert.ToInt64(active,CultureInfo.InvariantCulture);
+        if(count<0 || count>UInt32.MaxValue) throw new FormatException("Invalid BattleCat player count.");
+        return count;
+    }
+    static bool ReadBattleCatCountCache(string json,DateTimeOffset now,out long count,out DateTimeOffset checkedAt) {
+        count=0; checkedAt=DateTimeOffset.MinValue;
+        try {
+            var data=new JavaScriptSerializer {MaxJsonLength=4096}.DeserializeObject(json) as Dictionary<string,object>;
+            object value,date,source;
+            if(data==null || !data.TryGetValue("source",out source) || (source as string)!=BattleCatStatusUrl ||
+                !data.TryGetValue("count",out value) || (!(value is int) && !(value is long)) ||
+                !data.TryGetValue("checkedAt",out date) || !(date is string) ||
+                !DateTimeOffset.TryParse((string)date,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out checkedAt)) return false;
+            count=Convert.ToInt64(value,CultureInfo.InvariantCulture);
+            return count>=0 && count<=UInt32.MaxValue && checkedAt<=now.AddMinutes(5) && checkedAt.Year>=2020;
+        } catch(ArgumentException) {return false;} catch(InvalidOperationException) {return false;}
+    }
+    void LoadBattleCatCount() {
+        if(BattleCatCacheLoaded) return; BattleCatCacheLoaded=true;
+        try {
+            string path=Path.Combine(Folder,"battlecat-count.json"); long value; DateTimeOffset date;
+            if(File.Exists(path) && new FileInfo(path).Length<=4096 && ReadBattleCatCountCache(File.ReadAllText(path),DateTimeOffset.UtcNow,out value,out date)) {
+                BattleCatPlayers=value; BattleCatCountChecked=date;
+            }
+        } catch(IOException) {} catch(UnauthorizedAccessException) {}
+    }
+    async Task RefreshBattleCatCount() {
+        LoadBattleCatCount();
+        try {
+            using(var response=await BattleCatStatusClient.GetAsync(BattleCatStatusUrl)) {
+                response.EnsureSuccessStatusCode();
+                long value=ReadBattleCatPlayers(await response.Content.ReadAsStringAsync());
+                BattleCatPlayers=value; BattleCatCountChecked=DateTimeOffset.UtcNow; BattleCatCountLive=true;
+                try {
+                    Directory.CreateDirectory(Folder);
+                    string path=Path.Combine(Folder,"battlecat-count.json"),temporary=path+"."+Guid.NewGuid().ToString("N");
+                    try {
+                        File.WriteAllText(temporary,new JavaScriptSerializer().Serialize(new Dictionary<string,object> {
+                            {"source",BattleCatStatusUrl},{"count",value},{"checkedAt",BattleCatCountChecked.ToString("O",CultureInfo.InvariantCulture)}
+                        }));
+                        if(File.Exists(path)) File.Replace(temporary,path,null); else File.Move(temporary,path);
+                    } finally {if(File.Exists(temporary)) File.Delete(temporary);}
+                } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            }
+        } catch(HttpRequestException) {BattleCatCountLive=false;} catch(TaskCanceledException) {BattleCatCountLive=false;}
+        catch(ArgumentException) {BattleCatCountLive=false;} catch(InvalidOperationException) {BattleCatCountLive=false;} catch(FormatException) {BattleCatCountLive=false;}
+    }
+    void UpdateBattleCatBadge(Panel card) {
+        LoadBattleCatCount();
+        var badge=card.Controls.OfType<PlayerCountBadge>().FirstOrDefault(); if(badge==null) return;
+        if(BattleCatPlayers.HasValue) {
+            bool stale=!BattleCatCountLive || Offline || DateTimeOffset.UtcNow-BattleCatCountChecked>TimeSpan.FromSeconds(90);
+            badge.SetCount(BattleCatPlayers.Value,InterfaceCulture,stale);
+            NavigationHints.SetToolTip(badge,"Official BattleCat server players · "+BattleCatPlayers.Value+
+                (stale?" · last verified "+BattleCatCountChecked.ToLocalTime().ToString("g",InterfaceCulture):" · live"));
+        } else {
+            badge.SetUnavailable(); NavigationHints.SetToolTip(badge,"Official BattleCat server player count unavailable: no verified response yet.");
+        }
+        badge.Location=new Point(11,10);badge.Visible=true;
+    }
+}

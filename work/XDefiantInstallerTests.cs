@@ -25,7 +25,7 @@ static class XDefiantInstallerTests {
         readonly HttpListener listener=new HttpListener(); readonly Task task; readonly byte[] data;
         internal readonly List<string> Ranges=new List<string>();
         internal string Url;
-        internal bool IgnoreRange,WrongRange;
+        internal bool IgnoreRange,WrongRange,Fail,Truncate;
         internal Server(byte[] bytes) {
             data=bytes;
             var port=new System.Net.Sockets.TcpListener(IPAddress.Loopback,0);port.Start();int number=((IPEndPoint)port.LocalEndpoint).Port;port.Stop();
@@ -36,14 +36,20 @@ static class XDefiantInstallerTests {
                     try{context=await listener.GetContextAsync();}catch(HttpListenerException){break;}catch(ObjectDisposedException){break;}
                     string range=context.Request.Headers["Range"];
                     lock(Ranges) Ranges.Add(range??"");
+                    if(Fail) {context.Response.StatusCode=404;context.Response.ContentLength64=0;context.Response.Close();continue;}
                     long start=0;
                     if(!IgnoreRange && range!=null) {
                         start=Int64.Parse(range.Substring(6).TrimEnd('-'));context.Response.StatusCode=206;
                         context.Response.Headers["Content-Range"]="bytes "+(WrongRange?start+1:start)+"-"+(data.Length-1)+"/"+data.Length;
                     }
                     context.Response.ContentLength64=data.Length-start;
-                    try{await context.Response.OutputStream.WriteAsync(data,(int)start,data.Length-(int)start);}catch(HttpListenerException){}catch(IOException){}
-                    finally{context.Response.Close();}
+                    if(Truncate) context.Response.KeepAlive=false;
+                    try{
+                        await context.Response.OutputStream.WriteAsync(data,(int)start,Truncate?Math.Min(65536,data.Length-(int)start):data.Length-(int)start);
+                        await context.Response.OutputStream.FlushAsync();
+                        if(Truncate) await Task.Delay(150);
+                    }catch(HttpListenerException){}catch(IOException){}
+                    finally{if(Truncate)context.Response.Abort();else context.Response.Close();}
                 }
             });
         }
@@ -79,6 +85,18 @@ static class XDefiantInstallerTests {
             File.WriteAllBytes(cache,bytes.Take(100).ToArray());
             try{await XDefiantInstaller.DownloadArchive(server.Url,cache,bytes.Length,null,CancellationToken.None);throw new Exception("Wrong range accepted");}
             catch(InvalidDataException){Check(new FileInfo(cache).Length==100,"invalid range does not alter cache");}
+        }
+        using(var failed=new Server(bytes){Fail=true}) using(var fallback=new Server(bytes)) {
+            File.WriteAllBytes(cache,bytes.Take(100).ToArray());
+            await XDefiantInstaller.DownloadFromMirrors(new[]{failed.Url,fallback.Url},cache,bytes.Length,null,CancellationToken.None);
+            Check(File.ReadAllBytes(cache).SequenceEqual(bytes),"404 mirror fallback preserves final bytes");
+            Check(fallback.Ranges.Contains("bytes=100-"),"fallback resumes existing cache");
+        }
+        using(var interrupted=new Server(bytes){Truncate=true}) using(var fallback=new Server(bytes)) {
+            File.Delete(cache);
+            await XDefiantInstaller.DownloadFromMirrors(new[]{interrupted.Url,fallback.Url},cache,bytes.Length,null,CancellationToken.None);
+            Check(File.ReadAllBytes(cache).SequenceEqual(bytes),"mid-transfer mirror failure preserves final bytes");
+            Check(fallback.Ranges.Any(range=>range.StartsWith("bytes=") && range!="bytes=0-"),"second mirror resumes first mirror partial bytes");
         }
         string archive=Path.Combine(root,"game.zip");Zip(archive);
         string expected;using(var hash=SHA1.Create())using(var input=File.OpenRead(archive)) expected=BitConverter.ToString(hash.ComputeHash(input)).Replace("-","");

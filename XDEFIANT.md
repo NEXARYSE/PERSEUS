@@ -1,4 +1,4 @@
-# XDefiant / BattleCat integration — PERSEUS 1.0.39
+# XDefiant / BattleCat integration — PERSEUS 1.0.40
 
 XDefiant appears immediately to the right of HorizonMW. The library cover, featured logo/background and installed sidebar icon are the four supplied images, embedded unchanged.
 
@@ -18,7 +18,8 @@ Download size is about 48.39 GiB plus the client. Extra free space is needed for
 
 ## Sources and pins
 
-- User-supplied base URL: https://dn710102.ca.archive.org/0/items/xdefiant_20261012/XDefiant.rar
+- Original supplied source: https://dn710102.ca.archive.org/0/items/xdefiant_20261012/XDefiant.rar
+- Installer mirrors (tried in order, rotated on failures): https://ia601606.us.archive.org/6/items/xdefiant_20261012/XDefiant.rar and https://ia801606.us.archive.org/6/items/xdefiant_20261012/XDefiant.rar
 - Archive metadata: https://archive.org/metadata/xdefiant_20261012
 - Base file size: 51,957,340,856 bytes; SHA-1: 17A3C98A8D6D10148C89EB719A6409221367CAA6. This is the Internet Archive integrity checksum, not a claim of publisher authenticity or malware clearance.
 - Official BattleCat project/instructions: https://github.com/BattleCat-Team/BattleCat-Client
@@ -33,8 +34,16 @@ A prior Chrome entry reported a BattleCat virus detection on this PC. That alert
 
 - Windows compilation and launcher self-test pass.
 - 28 BattleCat fixture checks: exact package deployment, backups, game/save preservation, cancellation/rollback, server setup/idempotence, existing configuration preservation and package validation.
-- 21 XDefiant controlled checks: real HTTP pause/resume and byte ranges, ignored/invalid Range responses, checksums/progress, path safety, Windows native extraction using a synthetic game ZIP, followed by official client installation and isolated server configuration. No game/client executable was run.
+- 25 XDefiant controlled checks: real HTTP pause/resume and byte ranges, ignored/invalid Range responses, 404 fallback and cross-mirror resume after a truncated transfer, checksums/progress, path safety, Windows native extraction using a synthetic game ZIP, followed by official client installation and isolated server configuration. No game/client executable was run.
 - The installed Windows tar separately listed and extracted libarchive's compressed RAR5 test fixture. That fixture is not the full XDefiant RAR.
 - Shipping-assembly tests check Play routing, exact artwork resources and the shared install form's blank initial path/disabled Install button. Existing WWII/HorizonMW policies are retained.
 
 The supplied base URL returned HTTP 200 with the expected size and byte-range support. The entire 51.96 GB archive has NOT been downloaded/extracted here. Full archive completeness, actual expanded size, full-install success, Discord consent and live match admission remain unverified. Tests are evidence for the controlled pipeline, not an end-to-end production install claim.
+
+## Official-server player badge
+
+The XDefiant Library badge is always visible. It polls BattleCat's public `/revival/v1/server` endpoint alongside the existing 30-second player-count refresh. Only a supported xdefiant-revival protocol response with a valid numeric capacity.active value is accepted; a genuine zero is displayed as zero. No Discord login or token is used.
+
+The last verified count and timestamp are cached locally across restarts. Failed polls retain that value with an amber dot and `*`, and the tooltip identifies it as last verified. Until any valid response/cache exists, the badge displays `—` with an unavailable tooltip. It never substitutes a fabricated zero or global launcher-user count.
+
+Live access from this PC currently fails during HTTPS setup (corrupted/unrecognized TLS frame); an HTTP public-status probe also timed out. Thus a fresh live player number has NOT been verified. No certificate validation or network security settings were bypassed. Consistently live numbers depend on the official status service being reachable. Fixture tests cover count parsing/zero/invalid responses, source-bound cache parsing, a persistent unavailable badge and a visibly stale retained value.

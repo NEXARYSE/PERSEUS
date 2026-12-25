@@ -23,6 +23,10 @@ partial class Launcher {
 
     void AddPlayerBadges(Panel card,CatalogGame game) {
         card.Tag = game.Id;
+        if (game.BattleCat) {
+            card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"Official server players") {BackColor=Color.FromArgb(29,30,28)});
+            UpdateBattleCatBadge(card); return;
+        }
         if (!PublicGameIds.ContainsKey(game.Id)) return;
         var servers = new PlayerCountBadge(Color.FromArgb(63,198,92),T("In public servers")) {
             BackColor = Color.FromArgb(29,30,28)
@@ -35,6 +39,7 @@ partial class Launcher {
     }
 
     void UpdatePlayerBadges(Panel card) {
+        if (Equals(card.Tag,"xdefiant")) {UpdateBattleCatBadge(card);return;}
         string serviceId;
         if (!PublicGameIds.TryGetValue((string)card.Tag,out serviceId)) return;
         long servers,launcher;
@@ -74,6 +79,7 @@ partial class Launcher {
         FetchingPublicCounts = true;
         LastPublicCountPoll = DateTime.UtcNow;
         try {
+            var battleCatRefresh = RefreshBattleCatCount();
             var results = await Task.WhenAll(FetchPublicCounts("servers","/v1/player-counts",true),
                 FetchPublicCounts("social","/v1/stats",false));
             if (results[0] != null) ServerCounts = results[0];
@@ -84,6 +90,7 @@ partial class Launcher {
             } catch (HttpRequestException) { ServerCounts.Remove("s2x"); }
             catch (TaskCanceledException) { ServerCounts.Remove("s2x"); }
             catch (FormatException) { ServerCounts.Remove("s2x"); }
+            await battleCatRefresh;
             if (IsDisposed || Offline) return;
             if (RenderedPage == "Servers" && ServerGame == null) RefreshServerOverview();
             if (RenderedPage != "Library") return;
@@ -126,6 +133,7 @@ sealed class PlayerCountBadge : Control {
     readonly Color Dot;
     readonly string Mode;
     string Value = "—";
+    bool Unavailable, Stale;
 
     public PlayerCountBadge(Color dot,string mode) {
         Dot = dot;
@@ -136,15 +144,20 @@ sealed class PlayerCountBadge : Control {
         DoubleBuffered = true;
     }
 
-    public void SetCount(long count,CultureInfo culture) {
-        Value = count.ToString("N0",culture);
-        AccessibleName = Mode + " · " + Value;
+    public void SetCount(long count,CultureInfo culture,bool stale = false) {
+        Unavailable=false;Stale=stale;
+        Value = count.ToString("N0",culture)+(stale?"*":"");
+        AccessibleName = Mode + " · " + Value+(stale?" · last verified":"");
         Width = 22 + TextRenderer.MeasureText(Value,BadgeFont,Size.Empty,TextFormatFlags.NoPadding).Width;
         Invalidate();
     }
+    public void SetUnavailable() {
+        Unavailable=true;Stale=false;Value="—";AccessibleName=Mode+" · unavailable";
+        Width=35;Invalidate();
+    }
 
     protected override void OnPaint(PaintEventArgs e) {
-        using (var paint = new SolidBrush(Dot)) e.Graphics.FillRectangle(paint,8,9,6,6);
+        using (var paint = new SolidBrush(Unavailable?Color.Gray:Stale?Color.FromArgb(255,180,60):Dot)) e.Graphics.FillRectangle(paint,8,9,6,6);
         TextRenderer.DrawText(e.Graphics,Value,BadgeFont,new Rectangle(19,0,Width-19,Height),
             Color.White,TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
     }

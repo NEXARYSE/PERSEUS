@@ -12,7 +12,10 @@ using System.Threading;
 using System.Threading.Tasks;
 
 static class XDefiantInstaller {
-    internal const string ArchiveUrl = "https://dn710102.ca.archive.org/0/items/xdefiant_20261012/XDefiant.rar";
+    internal static readonly string[] ArchiveMirrors = {
+        "https://ia601606.us.archive.org/6/items/xdefiant_20261012/XDefiant.rar",
+        "https://ia801606.us.archive.org/6/items/xdefiant_20261012/XDefiant.rar"
+    };
     internal const long ArchiveSize = 51957340856;
     internal const string ArchiveSha1 = "17A3C98A8D6D10148C89EB719A6409221367CAA6";
     internal static bool HasGame(string root) {
@@ -37,7 +40,11 @@ static class XDefiantInstaller {
         if(File.Exists(full) && (File.GetAttributes(full)&FileAttributes.ReparsePoint)!=0) throw new IOException("XDefiant installation cannot replace linked files.");
         return full;
     }
-    internal static async Task DownloadArchive(string url,string path,long size,IProgress<BlackOpsIIInstaller.InstallProgress> progress,CancellationToken cancel) {
+    internal static Task DownloadArchive(string url,string path,long size,IProgress<BlackOpsIIInstaller.InstallProgress> progress,CancellationToken cancel) {
+        return DownloadFromMirrors(new[] {url},path,size,progress,cancel);
+    }
+    internal static async Task DownloadFromMirrors(string[] mirrors,string path,long size,IProgress<BlackOpsIIInstaller.InstallProgress> progress,CancellationToken cancel) {
+        if(mirrors==null || mirrors.Length==0) throw new ArgumentException("No XDefiant mirrors configured.");
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         using(var http=new HttpClient {Timeout=TimeSpan.FromMinutes(2)}) {
             for(int attempt=0;attempt<4;attempt++) {
@@ -46,6 +53,7 @@ static class XDefiantInstaller {
                 if(have==size) return;
                 if(have>size) throw new InvalidDataException("The cached XDefiant archive is oversized. Remove that cache file before retrying.");
                 try {
+                    string url=mirrors[attempt%mirrors.Length];
                     using(var request=new HttpRequestMessage(HttpMethod.Get,url)) {
                         if(have>0) request.Headers.Range=new RangeHeaderValue(have,null);
                         using(var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel)) {
@@ -78,7 +86,7 @@ static class XDefiantInstaller {
                                     if(count==0) break;
                                     if(have+count>size) throw new InvalidDataException("XDefiant download exceeded its expected size.");
                                     await output.WriteAsync(buffer,0,count,cancel); have+=count; network+=count;
-                                    Report(progress,String.Format(CultureInfo.InvariantCulture,"Downloading XDefiant · {0:F2}/{1:F2} GiB",have/1073741824d,size/1073741824d),.90*have/size,have,network);
+                                    Report(progress,String.Format(CultureInfo.InvariantCulture,"Downloading XDefiant · mirror {0}/{1} · {2:F2}/{3:F2} GiB",attempt%mirrors.Length+1,mirrors.Length,have/1073741824d,size/1073741824d),.90*have/size,have,network);
                                 }
                             }
                             if(have!=size) throw new IOException("XDefiant download ended early; partial data is retained.");
@@ -86,6 +94,7 @@ static class XDefiantInstaller {
                         }
                     }
                 } catch(HttpRequestException) {if(attempt==3) throw;}
+                catch(InvalidDataException) {if(attempt==3) throw;}
                 catch(IOException) {if(attempt==3) throw;}
                 catch(TaskCanceledException) {cancel.ThrowIfCancellationRequested();if(attempt==3) throw;}
                 await Task.Delay(500*(attempt+1),cancel);
@@ -195,7 +204,7 @@ static class XDefiantInstaller {
                 long cached=File.Exists(archive)?new FileInfo(archive).Length:0;
                 if(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace<Math.Max(0,ArchiveSize-cached)+1073741824)
                     throw new IOException("Not enough space to download XDefiant. Additional space is also required for extraction.");
-                await DownloadArchive(ArchiveUrl,archive,ArchiveSize,progress,cancel);
+                await DownloadFromMirrors(ArchiveMirrors,archive,ArchiveSize,progress,cancel);
                 try {await Task.Run(()=>VerifyArchive(archive,ArchiveSize,ArchiveSha1,progress,cancel),cancel);}
                 catch(InvalidDataException ex) {
                     File.Move(archive,Path.Combine(cache,"XDefiant.invalid-"+Guid.NewGuid().ToString("N")+".rar"));
