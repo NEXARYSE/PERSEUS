@@ -195,7 +195,7 @@ sealed class BlackOpsIIInstaller {
     internal static void ApplyHorizonClientSettings(string root) {
         RestoreHorizonClientSettings(root);
         const string originalHash = "940E70C7DE65C04DFEFD844D4F626A3321DD2F48F962315C1FE60B8FC493FDB8";
-        const string replacementHash = "C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9";
+        const string replacementHash = "6D2D093E324FD07E784D15571DC7D3B5B4FC34993EB1CB308FE34FE3499B969A";
         const int offset = 11382996, capacity = 1603;
         using (var gate = new Mutex(false,"Local\\PERSEUS-HMW-UnlockPolicy")) {
             bool locked = false;
@@ -203,9 +203,18 @@ sealed class BlackOpsIIInstaller {
                 try { locked = gate.WaitOne(TimeSpan.FromSeconds(10)); }
                 catch (AbandonedMutexException) { locked = true; }
                 if (!locked) throw new IOException("HorizonMW is already being prepared. Try again shortly.");
-                if (System.Diagnostics.Process.GetProcessesByName("hmw-mod").Length != 0)
-                    throw new IOException("Close HorizonMW before applying its client settings.");
                 string target = SafePath(root,"hmw-mod.exe");
+                foreach (var process in System.Diagnostics.Process.GetProcessesByName("hmw-mod")) {
+                    using (process) {
+                        try {
+                            if (String.Equals(process.MainModule.FileName,Path.GetFullPath(target),StringComparison.OrdinalIgnoreCase))
+                                throw new IOException("Close HorizonMW before applying its client settings.");
+                        } catch (InvalidOperationException) { /* Exited during inspection. */ }
+                        catch (System.ComponentModel.Win32Exception) {
+                            throw new IOException("Close HorizonMW before applying its client settings.");
+                        }
+                    }
+                }
                 byte[] bytes = File.ReadAllBytes(target);
                 string hash = HorizonClientHash(bytes);
                 if (hash == replacementHash) return;

@@ -2,7 +2,7 @@ param([Parameter(Mandatory=$true)][string]$OriginalClientPath,[Parameter(Mandato
 $ErrorActionPreference='Stop'
 function Assert($value,$message) {if(!$value){throw $message}}
 $originalHash='940E70C7DE65C04DFEFD844D4F626A3321DD2F48F962315C1FE60B8FC493FDB8'
-$policyHash='C38409F82F073437CDA4EE4210B717DF8335154F829E07AFDF0C14E90F9B42D9'
+$policyHash='6D2D093E324FD07E784D15571DC7D3B5B4FC34993EB1CB308FE34FE3499B969A'
 Assert ((Get-FileHash $OriginalClientPath).Hash -eq $originalHash) 'Supported original client required'
 $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $PWD 'work/PERSEUS.exe'))
 $apply=$assembly.GetType('BlackOpsIIInstaller').GetMethod('ApplyHorizonClientSettings',[Reflection.BindingFlags]'Static,NonPublic')
@@ -24,18 +24,37 @@ $lua=Get-Content 'work/game-assets/hmw-no-unlockall.lua' -Raw
 $harness=@'
 local dvars,registered={},{}
 local enabled=true
-playerstats={setunlockall=function(_,v) enabled=v end,getunlockall=function() return enabled end}
-Engine={SetDvarBool=function(k,v) dvars[k]=v end}
-LUI={MenuBuilder={registerType=function(k,f) registered[k]=f end},FlowManager={RequestAddMenu=function(name) return name end}}
+local statWrites=0
+playerstats={setunlockall=function(_,v) enabled=v end,getunlockall=function() return enabled end,
+ setlevel=function() statWrites=statWrites+1 end,setprestige=function() statWrites=statWrites+1 end}
+Engine={SetDvarBool=function(k,v) dvars[k]=v end,Localize=function(t) return t=='@LUA_MENU_STATS' and 'STATS' or t end}
+local function button(self,text)
+ local b={text=text,disabled=false}
+ b.processEvent=function(_,event) if event.name=='disable' then b.disabled=true end end
+ return b
+end
+local template={AddButton=button,new=function() return {AddBackButton=function() end} end}
+LUI={MenuTemplate=template,MPLobbyBase={AddPersonalizationButton=function(m) return m:AddButton('@LUA_MENU_STATS') end},
+ MenuBuilder={registerType=function(k,f) registered[k]=f end},
+ FlowManager={RequestAddMenu=function(_,name) return name end,RequestPopupMenu=function(_,name) return name end}}
 '@
 $checks=@'
 assert(not enabled and playerstats:getunlockall()==false)
 playerstats:setunlockall(true)
 Engine.SetDvarBool('ui_unlockall',true)
 assert(not enabled and dvars.ui_unlockall==false)
-assert(type(registered.stats_menu)=='function') -- Stats and personalization not blocked
-assert(LUI.FlowManager.RequestAddMenu('personalization_menu')=='personalization_menu')
-assert(LUI.FlowManager.RequestAddMenu('stats_menu')=='stats_menu')
+playerstats:setlevel(55); playerstats:setprestige(10)
+assert(statWrites==0)
+assert(LUI.MenuTemplate:AddButton('@LUA_MENU_STATS').disabled)
+assert(LUI.MenuTemplate:AddButton('STATS').disabled)
+assert(not LUI.MenuTemplate:AddButton('CALLING CARDS').disabled)
+local menu={AddButton=button}
+assert(LUI.MPLobbyBase.AddPersonalizationButton(menu).disabled)
+assert(type(registered.stats_menu)=='function' and registered.stats_menu({})~=nil)
+for _,name in ipairs({'RequestAddMenu','RequestPopupMenu'}) do
+ assert(LUI.FlowManager[name](nil,'personalization_menu')=='personalization_menu')
+ assert(LUI.FlowManager[name](nil,'stats_menu')==nil)
+end
 '@
 $null=[MoonSharp.Interpreter.Script]::RunString($harness+"`n"+$lua+"`n"+$checks)
-Write-Output 'PASS: exact supported HMW policy, repeat application, original backup/profile preservation, Unlock All disabled, Personalization/Stats routes retained; no native game executed'
+Write-Output 'PASS: exact supported HMW policy, repeat application, original backup/profile preservation, Unlock All disabled, Stats button disabled, editor routes blocked, level/prestige setters blocked, Personalization retained; no native game executed'
