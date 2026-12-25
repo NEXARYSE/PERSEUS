@@ -22,7 +22,7 @@ partial class Launcher {
         public readonly string Id, Title;
         public readonly string[] Executables, Clients, ClientModes, RequiredComponents, ModeArguments;
         public readonly string DefaultArguments;
-        Bitmap cover,hero,logo;
+        Bitmap cover,hero,logo,sidebarIcon;
         public CatalogGame(string id,string title,string executables,string clients = "",string clientModes = "",
             string requiredComponents = "",string modeArguments = "",string defaultArguments = "") {
             Id = id;
@@ -37,11 +37,12 @@ partial class Launcher {
         public bool ColdWar { get { return Id == "cw"; } }
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard"; } }
+        public bool BattleCat { get { return Id == "xdefiant"; } }
+        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && !BattleCat; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
-                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" ? ".png" : ".jpg"));
+                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" || BattleCat ? ".png" : ".jpg"));
                 return cover;
             }
         }
@@ -53,6 +54,7 @@ partial class Launcher {
             }
         }
         public Bitmap Logo { get { return logo ?? (logo = WallpaperPanel.LoadOptionalArtwork(Id + ".logo.png")); } }
+        public Bitmap SidebarIcon { get { return sidebarIcon ?? (sidebarIcon = WallpaperPanel.LoadOptionalArtwork(Id + ".icon.png")); } }
     }
 
     static readonly CatalogGame[] LauncherCatalog = {
@@ -83,7 +85,8 @@ partial class Launcher {
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe",requiredComponents:"hmw"),
         new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
         new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe"),
-        new CatalogGame("vanguard","Call of Duty: Vanguard","Vanguard.exe")
+        new CatalogGame("vanguard","Call of Duty: Vanguard","Vanguard.exe"),
+        new CatalogGame("xdefiant","XDefiant","XDefiant.exe","battlecat","BattleCatLauncher.exe")
     };
     static readonly string[] CatalogModes = { "Singleplayer","Multiplayer","Zombies","Survival" };
     static readonly string[] CatalogModeDetails = { "Play the campaign","Play online with others","Play Zombies","Play Survival" };
@@ -122,6 +125,7 @@ partial class Launcher {
 
     bool CatalogModeReady(CatalogGame game,int mode) {
         if (game.ColdWar) return LinkedGame;
+        if (game.BattleCat) return BattleCatInstaller.Ready(CatalogFolder(game));
         if (game.Id == "vanguard") return false;
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
@@ -141,13 +145,13 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.DirectDownload || game.WorldWarII ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.DirectDownload || game.WorldWarII || game.BattleCat ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = ready || game.DirectDownload || game.Horizon || game.WorldWarII;
+        button.Enabled = ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat;
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -188,6 +192,11 @@ partial class Launcher {
     async void StartCatalogMode(CatalogGame game,int mode) {
         if (game.ColdWar) { Play(); return; }
         string folder = CatalogFolder(game);
+        if (game.BattleCat) {
+            try { var start = BattleCatStartInfo(folder); OpenTarget(start.FileName,start.Arguments); }
+            catch (Exception ex) { Error("Could not open BattleCat.",ex); }
+            return;
+        }
         string original = Path.Combine(folder,game.Executables[mode]);
         string selected = game.ClientModes.Length > mode ? game.ClientModes[mode] : game.Executables[mode];
         string client = Path.Combine(folder,selected);
@@ -329,6 +338,7 @@ partial class Launcher {
     }
 
     void ShowCatalogSetup(CatalogGame game) {
+        if (game.BattleCat) { ShowBattleCatInstall(game); return; }
         if (game.Horizon && !Offline) {
             ShowCatalogInstallOptions(game);
             return;
@@ -608,7 +618,8 @@ partial class Launcher {
                             TransferSize(speed),value.Path);
                     });
                     try {
-                        await BlackOpsIIInstaller.Install(destination,game.Id,game.Clients,components,progress,transfer.Token,clientsOnly);
+                        if (game.BattleCat) await BattleCatInstaller.Install(destination,progress,transfer.Token);
+                        else await BlackOpsIIInstaller.Install(destination,game.Id,game.Clients,components,progress,transfer.Token,clientsOnly);
                         break;
                     } catch (OperationCanceledException) {
                         if (cancel.IsCancellationRequested || CatalogResume == null) throw;
@@ -629,6 +640,7 @@ partial class Launcher {
                 }
             }
             if (!IsDisposed) {
+                if (game.BattleCat) BattleCatInstaller.ConfigureServer(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BattleCat"),Data.PlayerName);
                 StoreGamePlacement(game,destination,null);
                 CatalogDownloadMeter.Fraction = 1;
                 CatalogDownloadMeter.Invalidate();
@@ -958,6 +970,7 @@ partial class Launcher {
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Play the reimagined Modern Warfare campaign, multiplayer, and Special Ops from your linked installation.";
             case "vanguard": return "Follow the origins of Task Force One in a World War II campaign, and explore Multiplayer and Zombies.";
+            case "xdefiant": return "Play XDefiant Season 3 with BattleCat. Install its client into an existing main_1963 folder, then sign in with Discord and join community servers.";
             default: return "Investigate a Cold War conspiracy in the campaign, then jump into multiplayer or Zombies from your linked installation.";
         }
     }

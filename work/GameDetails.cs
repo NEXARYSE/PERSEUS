@@ -33,7 +33,7 @@ partial class Launcher {
             var row = new Panel { Height = 45, Dock = DockStyle.Top,
                 BackColor = Page == "Game" && DetailGame == game ? TileColor : Card, Cursor = Cursors.Hand,
                 AccessibleName = game.Title };
-            var icon = new PictureBox { Location = new Point(4,5), Size = new Size(36,35), Image = game.Cover,
+            var icon = new PictureBox { Location = new Point(4,5), Size = new Size(36,35), Image = game.BattleCat ? game.SidebarIcon : game.Cover,
                 SizeMode = PictureBoxSizeMode.Zoom, Cursor = Cursors.Hand };
             var title = Copy(game.Title,9,Ink,true);
             title.Location = new Point(47,12);
@@ -69,9 +69,12 @@ partial class Launcher {
         actions.Margin = new Padding(0,0,0,12);
         Pages.Controls.Add(actions);
         var routes = new Panel { Height = 68, Margin = new Padding(0,3,0,20) };
-        var server = Action("Servers",delegate { ServerGame = game; Page = "Servers"; ShowPage(); });
+        var server = Action(game.BattleCat ? "BattleCat servers" : "Servers",delegate {
+            if (game.BattleCat) StartCatalogMode(game,0);
+            else { ServerGame = game; Page = "Servers"; ShowPage(); }
+        });
         var mods = Action("Mods",delegate { ModGame = game; Page = "Mods"; ShowPage(); });
-        server.Enabled = HasServerList(game);
+        server.Enabled = game.BattleCat ? CatalogReady(game) && !Offline : HasServerList(game);
         mods.Enabled = CatalogModGames.Contains(game.Id);
         server.AutoSize = mods.AutoSize = false;
         routes.Controls.AddRange(new Control[] {server,mods});
@@ -102,7 +105,8 @@ partial class Launcher {
         bool managed = game.DirectDownload && Directory.Exists(folder) && BlackOpsIIInstaller.IsInstalled(folder,"base");
         Button[] buttons = {
             Action("Browse local files",delegate { if (Directory.Exists(folder)) OpenTarget(folder); }),
-            Action("Verify files",delegate {
+            Action(game.BattleCat ? "Repair client" : "Verify files",delegate {
+                if (game.BattleCat) { StartCatalogDownload(game,folder,new string[0],true); return; }
                 var components = BlackOpsIIInstaller.GetComponents(game.Id).Where(component => BlackOpsIIInstaller.IsInstalled(folder,component.Id))
                     .Select(component => component.Id).ToArray();
                 StartCatalogDownload(game,folder,components);
@@ -114,7 +118,7 @@ partial class Launcher {
             Action("Settings",delegate { Page = "Settings"; ShowPage(); })
         };
         buttons[0].Enabled = Directory.Exists(folder);
-        buttons[1].Enabled = managed && !Offline && CatalogDownload == null;
+        buttons[1].Enabled = (game.BattleCat ? CatalogReady(game) : managed) && !Offline && CatalogDownload == null;
         for (int i=0;i<buttons.Length;i++) {
             buttons[i].AutoSize = false;
             buttons[i].SetBounds(14,13+i*53,256,43);
