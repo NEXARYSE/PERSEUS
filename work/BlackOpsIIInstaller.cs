@@ -23,14 +23,16 @@ sealed class BlackOpsIIInstaller {
         public readonly long ReadyBytes, TotalBytes, NetworkBytes;
         public readonly int ReadyFiles, TotalFiles;
         public readonly string Path;
+        public readonly double? Fraction;
 
-        public InstallProgress(long readyBytes,long totalBytes,long networkBytes,int readyFiles,int totalFiles,string path) {
+        public InstallProgress(long readyBytes,long totalBytes,long networkBytes,int readyFiles,int totalFiles,string path,double? fraction = null) {
             ReadyBytes = readyBytes;
             TotalBytes = totalBytes;
             NetworkBytes = networkBytes;
             ReadyFiles = readyFiles;
             TotalFiles = totalFiles;
             Path = path;
+            Fraction = fraction;
         }
     }
     static readonly HttpClient Client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) {

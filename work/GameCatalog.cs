@@ -486,14 +486,17 @@ partial class Launcher {
 
 
     Form CreateInstallOptions(CatalogGame game,out Func<string> destination,out Func<string[]> selectedComponents) {
-        var available = BlackOpsIIInstaller.GetComponents(game.Id).Where(component => component.Visible).ToArray();
+        var available = game.BattleCat ? new[] {
+            new BlackOpsIIInstaller.InstallComponent { Id="base",Label="Base Game (XDefiant Season 3)",Required=true,Visible=true,Size=XDefiantInstaller.ArchiveSize },
+            new BlackOpsIIInstaller.InstallComponent { Id="battlecat",Label="BattleCat Client",Required=true,Visible=true,Size=BattleCatInstaller.PackageSize }
+        } : BlackOpsIIInstaller.GetComponents(game.Id).Where(component => component.Visible).ToArray();
         int componentHeight = 16 + 42*available.Length;
         int infoTop = 252 + componentHeight;
         var dialog = CatalogDialog(T("Installation") + " - " + game.Title,520,infoTop+185,76);
 
         var locationBox = InstallBox(99,93);
         var path = new TextBox { ReadOnly = true, ForeColor = Ink,
-            AccessibleName = T("Install location") };
+            Name = game.BattleCat ? "BattleCatInstallPath" : "InstallPath",AccessibleName = T("Install location") };
         SetFriendsHint(path,"Choose where to install the game");
         var frame = FrameInput(path,335);
         frame.SetBounds(15,39,335,39);
@@ -505,7 +508,8 @@ partial class Launcher {
             if (folder == null) return;
             string selected = folder.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
             string name = game.Title.Replace(":","");
-            bool existingHorizonBase = game.Horizon && File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"));
+            bool existingHorizonBase = (game.Horizon && File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) ||
+                (game.BattleCat && File.Exists(Path.Combine(folder,"XDefiant.exe")));
             path.Text = existingHorizonBase || String.Equals(Path.GetFileName(selected),name,StringComparison.OrdinalIgnoreCase)
                 ? folder : Path.Combine(folder,name);
         },true);
@@ -521,12 +525,13 @@ partial class Launcher {
             var row = new Panel { BackColor = TileColor, Location = new Point(9,8+choices.Count*42), Size = new Size(454,39) };
             var choice = new InstallComponentChoice(Accent,Ink,component.Required ? T("Required").ToUpperInvariant() : null) {
                 Text = T(component.Label) + (unavailable ? " · " + T("Unavailable") : ""), Tag = component.Id, Font = NavFont,
-                FitTitle = game.Horizon,
+                FitTitle = game.Horizon || game.BattleCat,
                 AccessibleName = T(component.Label) + (component.Required ? " · " + T("Required") : ""),
                 Checked = !unavailable && (component.Required || component.DefaultEnabled || BlackOpsIIInstaller.IsInstalled(path.Text,component.Id)),
                 Enabled = !component.Required && !unavailable, Bounds = new Rectangle(9,0,341,39), BackColor = TileColor
             };
             var size = InstallValue(Accent,349,7,91);
+            size.Tag = component.Id;
             size.Text = InstallSize(component.Size);
             choices.Add(choice);
             row.Controls.AddRange(new Control[] {choice,size});
@@ -543,7 +548,11 @@ partial class Launcher {
             using (var separator = new Pen(BorderColor)) e.Graphics.DrawLine(separator,16,46,info.Width-17,46);
         };
         Action updateEstimate = delegate {
-            long size = BlackOpsIIInstaller.GetSize(game.Id,game.Clients,selection());
+            long size = game.BattleCat ? XDefiantInstaller.DownloadSize(path.Text) : BlackOpsIIInstaller.GetSize(game.Id,game.Clients,selection());
+            if (game.BattleCat) foreach (Control row in components.Controls) {
+                var baseSize = row.Controls.OfType<Label>().FirstOrDefault(label => Equals(label.Tag,"base"));
+                if (baseSize != null) baseSize.Text = XDefiantInstaller.HasGame(path.Text) ? "Installed" : InstallSize(XDefiantInstaller.ArchiveSize);
+            }
             long space = 0;
             try { space = new DriveInfo(Path.GetPathRoot(path.Text)).AvailableFreeSpace; }
             catch (IOException) {} catch (ArgumentException) {}
@@ -601,7 +610,7 @@ partial class Launcher {
                     CatalogTransfer = transfer;
                     var progress = new Progress<BlackOpsIIInstaller.InstallProgress>(value => {
                         if (IsDisposed || CatalogTransfer != transfer || CatalogResume != null) return;
-                        double fraction = value.TotalBytes == 0 ? 0 : (double)value.ReadyBytes / value.TotalBytes;
+                        double fraction = value.Fraction ?? (value.TotalBytes == 0 ? 0 : (double)value.ReadyBytes / value.TotalBytes);
                         long now = clock.ElapsedMilliseconds;
                         if (now - previousSample >= 750) {
                             double instantaneous = (value.NetworkBytes - previousBytes) * 1000d / (now - previousSample);
@@ -616,9 +625,10 @@ partial class Launcher {
                         CatalogDownloadStatus.Text = String.Format(InterfaceCulture,"{0}  ·  {1:N0}/{2:N0}  ·  {3} / {4}  ·  {5}/s  ·  {6}",
                             game.Title,value.ReadyFiles,value.TotalFiles,TransferSize(value.ReadyBytes),TransferSize(value.TotalBytes),
                             TransferSize(speed),value.Path);
+                        if (game.BattleCat) CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
                     });
                     try {
-                        if (game.BattleCat) await BattleCatInstaller.Install(destination,progress,transfer.Token);
+                        if (game.BattleCat) await XDefiantInstaller.Install(destination,progress,transfer.Token);
                         else await BlackOpsIIInstaller.Install(destination,game.Id,game.Clients,components,progress,transfer.Token,clientsOnly);
                         break;
                     } catch (OperationCanceledException) {
@@ -970,7 +980,7 @@ partial class Launcher {
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Play the reimagined Modern Warfare campaign, multiplayer, and Special Ops from your linked installation.";
             case "vanguard": return "Follow the origins of Task Force One in a World War II campaign, and explore Multiplayer and Zombies.";
-            case "xdefiant": return "Play XDefiant Season 3 with BattleCat. Install its client into an existing main_1963 folder, then sign in with Discord and join community servers.";
+            case "xdefiant": return "Download XDefiant Season 3 and set up BattleCat, then sign in with Discord and join community servers.";
             default: return "Investigate a Cold War conspiracy in the campaign, then jump into multiplayer or Zombies from your linked installation.";
         }
     }
@@ -981,10 +991,10 @@ partial class Launcher {
         foreach (var game in LauncherCatalog) {
             var entry = game;
             string detail = entry.ColdWar ? GameLinkDescription() : CatalogReady(entry) ? CatalogFolder(entry)
-                : T(entry.DirectDownload ? "Select an existing installation or download the game."
+                : T(entry.DirectDownload || entry.BattleCat ? "Select an existing installation or download the game."
                     : "Select the folder where the game is installed.");
-            var action = Action(entry.DirectDownload || entry.WorldWarII ? "Setup" : "Link installed game",
-                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII);
+            var action = Action(entry.DirectDownload || entry.WorldWarII || entry.BattleCat ? "Setup" : "Link installed game",
+                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII || entry.BattleCat);
             var description = SettingRow(setup,entry.Title,detail,action);
             if (entry.ColdWar) GameLinkText = description;
         }

@@ -36,8 +36,13 @@ try {
  $arguments=[object[]]@($game.PSObject.BaseObject,$null)
  $dialog=$method.Invoke($launcher,$arguments)
  try {
-  $path=$dialog.Controls|Where-Object {$_.Name -eq 'BattleCatInstallPath'}
+  $path=$dialog.Controls.Find('BattleCatInstallPath',$true)|Select-Object -First 1
   if(!$path -or $path.Text -or $dialog.AcceptButton.Enabled){throw 'Install form starts with a selected path or enabled Install button'}
+  if($dialog.ClientSize.Width -ne 520 -or !($dialog.Controls|Where-Object {$_.Text -eq 'Manage Install'}) -or !($dialog.Controls|Where-Object {$_.Text -eq 'Download info'})){throw 'XDefiant does not use the shared install menu'}
+  $dialog.Show();[Windows.Forms.Application]::DoEvents()
+  $bitmap=New-Object Drawing.Bitmap $dialog.Width,$dialog.Height
+  try{$dialog.DrawToBitmap($bitmap,[Drawing.Rectangle]::new(0,0,$dialog.Width,$dialog.Height));$bitmap.Save((Join-Path $folder 'xdefiant-install.png'))}finally{$bitmap.Dispose()}
  } finally {$dialog.Dispose()}
 } finally {$launcher.Dispose()}
 Write-Output 'PASS: all four supplied artwork resources match; Install form starts blank with Install disabled until Browse'
+Write-Output ('Install menu screenshot: '+(Join-Path $folder 'xdefiant-install.png'))

@@ -9,8 +9,10 @@ using System.Web.Script.Serialization;
 // Progress contract stub: compile the unchanged production installer without the game downloader.
 sealed class BlackOpsIIInstaller {
     internal sealed class InstallProgress {
-        internal readonly long ReadyBytes,TotalBytes;
-        internal InstallProgress(long ready,long total,long network,int files,int count,string path) { ReadyBytes=ready; TotalBytes=total; }
+        internal readonly long ReadyBytes,TotalBytes,NetworkBytes;
+        internal readonly string Path;
+        internal readonly double? Fraction;
+        internal InstallProgress(long ready,long total,long network,int files,int count,string path,double? fraction=null) { ReadyBytes=ready; TotalBytes=total; NetworkBytes=network; Path=path; Fraction=fraction; }
     }
 }
 static class BattleCatInstallerTests {

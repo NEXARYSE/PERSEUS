@@ -1,33 +1,40 @@
-# XDefiant / BattleCat integration — PERSEUS 1.0.38
+# XDefiant / BattleCat integration — PERSEUS 1.0.39
 
-XDefiant appears immediately to the right of HorizonMW in the Library and follows it in the featured carousel. Its cover, featured logo/background and installed sidebar icon are the four user-provided images, copied unchanged into embedded resources. Existing catalogue ordering, eight-column Library layout and other game policies are preserved.
+XDefiant appears immediately to the right of HorizonMW. The library cover, featured logo/background and installed sidebar icon are the four supplied images, embedded unchanged.
 
 ## Install and Play
 
-1. Finish downloading and extracting your own XDefiant Season 3 installation.
-2. In PERSEUS, choose **XDefiant → Install → Browse** and select the folder containing `XDefiant.exe` and `version.txt`. The path starts blank. The version marker must identify `main_1963` (including the full `main_..._1963_S3_...` marker). This is a version-marker check, not verification of every base-game file.
-3. PERSEUS downloads the official BattleCat client package and installs its seven files into the selected folder, preserving the package layout and backups of replaced files. It adds the official `https://45.94.31.65` server to BattleCat's settings. Fresh configurations select it and leave P2P/hosting off; existing settings, server identities and selections are preserved.
-4. **Play** opens `BattleCatLauncher.exe` with the game working directory. **BattleCat servers** on the game page opens the same supported launcher. Sign in through BattleCat's normal Discord flow and click its Play button. Its own updater, waiting queue and optional P2P behavior remain in charge. PERSEUS does not sign in, inject credentials, bypass the queue, trust changed server identities or change security protections.
+XDefiant now uses the same installation form and Windows folder picker as the other games: blank installation location, required Base Game and BattleCat Client rows, download estimate, available space, Cancel and Install.
 
-The shared PERSEUS download bar supplies progress, Cancel, Pause/Resume and Retry. Pausing cancels the small client transfer and rolls back any committed file replacements; resuming downloads the client ZIP again. Base-game files are not downloaded by this integration. **Repair client** reinstalls the pinned client package; it does not validate or repair the complete XDefiant game. An existing complete BattleCat installation can be linked without reinstalling it.
+1. Click XDefiant → Install and choose a destination. New installations use an empty XDefiant folder. A supported existing Season 3 installation can be reused.
+2. PERSEUS downloads the supplied 51,957,340,856-byte RAR, retaining partial data for Pause/Resume and Retry. It verifies the published file size and SHA-1 before extraction.
+3. Windows tar.exe lists and extracts the archive into staging. Paths and entry types are validated; the extracted game must contain XDefiant.exe and the Season 3 main_1963 version marker before it is moved into place. Existing unrelated files are not overwritten. Current Windows with a RAR5-capable tar.exe is required; preflight checks for libarchive 3.4 or newer.
+4. PERSEUS installs BattleCat's official seven-file client package next to XDefiant.exe, preserving package layout and backups, then adds the official server to BattleCat settings. A fresh configuration selects https://45.94.31.65 and leaves P2P/hosting off. Existing server selections, identities and preferences are preserved.
+5. Play opens BattleCatLauncher.exe. The user completes normal Discord consent and clicks BattleCat's Play button. BattleCat handles client updates, the server queue and optional P2P. PERSEUS does not impersonate Discord, bypass a queue or alter server trust checks.
 
-## Package and configuration provenance
+The bottom bar shows downloading, archive verification, extraction and BattleCat setup. Pause/Resume retains the large game download and uses HTTP Range; if the mirror ignores Range, the transfer restarts safely rather than appending duplicate data. Cancellation during extraction removes uncommitted staging while retaining the verified archive. A failed checksum moves the bad cache aside so Retry can fetch a fresh file. Cache/backups remain available after failures. The successful installation removes PERSEUS's compressed archive cache to recover space. Separate browser downloads are never touched.
 
-- [Official project and Windows instructions](https://github.com/BattleCat-Team/BattleCat-Client)
-- [Official base package release](https://github.com/BattleCat-Team/BattleCat-Assets/releases/tag/base_release)
-- Package: `BattleCat-Client.zip`, 10,855,347 bytes.
-- SHA-256: `6BDCAA5530929F41A57ECD9E80DB9D09CD801938C60182E3C4352AE3DEF38B9C`.
-- Expanded files: 20,444,937 bytes: launcher, BattleCat DLL, UPC DLLs, BattlEye launcher configuration, host ZIP and third-party notices.
-- BattleCat settings schema: upstream `client/launcher/src/settings.rs` and `servers.rs`; `%LOCALAPPDATA%/BattleCat/settings.json`. No session/token files are read or copied.
-- BattleCat source is GPL-3.0. PERSEUS downloads the original upstream package; it does not embed or rehost the client binaries. Original package notices remain intact.
+Download size is about 48.39 GiB plus the client. Extra free space is needed for the extracted game while the archive is present. The installer checks download headroom, but the exact full archive's expanded size has not been measured. Existing game folders are recognized by their executable/version marker, not a complete per-file verification. Repair client reinstalls BattleCat only; it does not verify every game file.
 
-Package size, hash, exact paths, duplicates and expanded size are checked before deployment. Unsupported changed packages fail closed until the pinned metadata is updated. Installation rejects linked destinations, checks for a running game/client, serializes PERSEUS installations to the same folder, stages files, probes replacements, and retains backup journals under `.perseus-battlecat`. Cancellation/failure rolls back committed files; retained backups support recovery if rollback encounters an external lock.
+## Sources and pins
 
-Chrome previously displayed a virus-detection entry for one BattleCat download on this PC. That alert has not been adjudicated. A matching official package hash verifies provenance, not safety. PERSEUS does not disable scanners, add exclusions, restore quarantined files or bypass a security warning. Any OS block is surfaced as an installation failure. Neither the actual BattleCat launcher nor XDefiant was executed during this implementation.
+- User-supplied base URL: https://dn710102.ca.archive.org/0/items/xdefiant_20261012/XDefiant.rar
+- Archive metadata: https://archive.org/metadata/xdefiant_20261012
+- Base file size: 51,957,340,856 bytes; SHA-1: 17A3C98A8D6D10148C89EB719A6409221367CAA6. This is the Internet Archive integrity checksum, not a claim of publisher authenticity or malware clearance.
+- Official BattleCat project/instructions: https://github.com/BattleCat-Team/BattleCat-Client
+- Official base client: https://github.com/BattleCat-Team/BattleCat-Assets/releases/tag/base_release
+- BattleCat-Client.zip: 10,855,347 bytes; SHA-256: 6BDCAA5530929F41A57ECD9E80DB9D09CD801938C60182E3C4352AE3DEF38B9C.
+- Expanded client: 20,444,937 bytes. Launcher, BattleCat DLL, UPC DLLs, BattlEye launcher configuration, host ZIP and third-party notices.
+- Settings schema: upstream client/launcher/src/settings.rs and servers.rs; %LOCALAPPDATA%/BattleCat/settings.json. No session/token files are read or copied. BattleCat is GPL-3.0; PERSEUS downloads the original upstream package and retains its notices, without embedding or rehosting its binaries.
 
-## Verification and limits
+A prior Chrome entry reported a BattleCat virus detection on this PC. That alert is unresolved. A matching checksum establishes provenance, not safety. PERSEUS does not disable scanners, add exclusions, restore quarantined files or bypass security warnings. OS blocks surface as installation failures. The real BattleCat/XDefiant executables were not run for this change.
 
-- Windows build and launcher self-test pass with 22 Library entries and XDefiant's enabled Install action.
-- `work/test-battlecat.ps1 -PackagePath <verified official ZIP>`: 28 isolated installer checks cover exact seven-file installation, game/save preservation, backup retention, repeat install, pre/mid-install cancellation and rollback, server setup/idempotence, existing configuration preservation, malformed settings, unsupported builds, corrupt packages and archive traversal rejection.
-- Shipping-assembly checks cover the BattleCat Play descriptor, exact hashes of all four supplied artwork resources, and the install dialog's blank initial path/disabled Install button.
-- No real game executable or BattleCat executable is run by these tests. No claim is made that the full game archive is complete, Discord sign-in succeeds, the official server is reachable or a match has been joined. Those remain live validation tasks after extraction and review of the security alert.
+## Verification and remaining limits
+
+- Windows compilation and launcher self-test pass.
+- 28 BattleCat fixture checks: exact package deployment, backups, game/save preservation, cancellation/rollback, server setup/idempotence, existing configuration preservation and package validation.
+- 21 XDefiant controlled checks: real HTTP pause/resume and byte ranges, ignored/invalid Range responses, checksums/progress, path safety, Windows native extraction using a synthetic game ZIP, followed by official client installation and isolated server configuration. No game/client executable was run.
+- The installed Windows tar separately listed and extracted libarchive's compressed RAR5 test fixture. That fixture is not the full XDefiant RAR.
+- Shipping-assembly tests check Play routing, exact artwork resources and the shared install form's blank initial path/disabled Install button. Existing WWII/HorizonMW policies are retained.
+
+The supplied base URL returned HTTP 200 with the expected size and byte-range support. The entire 51.96 GB archive has NOT been downloaded/extracted here. Full archive completeness, actual expanded size, full-install success, Discord consent and live match admission remain unverified. Tests are evidence for the controlled pipeline, not an end-to-end production install claim.
