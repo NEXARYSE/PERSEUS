@@ -83,10 +83,10 @@ partial class Launcher {
             "s2x","s2x.exe|s2x.exe|s2x.exe","sp|mp|mp","-singleplayer|-multiplayer|-zombies +zombiesMode 1","-noupdate"),
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe",requiredComponents:"hmw"),
+        new CatalogGame("xdefiant","XDefiant","XDefiant.exe","battlecat","BattleCatLauncher.exe"),
         new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
         new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe"),
-        new CatalogGame("vanguard","Call of Duty: Vanguard","Vanguard.exe"),
-        new CatalogGame("xdefiant","XDefiant","XDefiant.exe","battlecat","BattleCatLauncher.exe")
+        new CatalogGame("vanguard","Call of Duty: Vanguard","Vanguard.exe")
     };
     static readonly string[] CatalogModes = { "Singleplayer","Multiplayer","Zombies","Survival" };
     static readonly string[] CatalogModeDetails = { "Play the campaign","Play online with others","Play Zombies","Play Survival" };

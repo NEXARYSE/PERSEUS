@@ -1,6 +1,6 @@
 # XDefiant / BattleCat integration — PERSEUS 1.0.38
 
-XDefiant is appended to the Library and featured carousel. Its cover, featured logo/background and installed sidebar icon are the four user-provided images, copied unchanged into embedded resources. Existing catalogue ordering, eight-column Library layout and other game policies are preserved.
+XDefiant appears immediately to the right of HorizonMW in the Library and follows it in the featured carousel. Its cover, featured logo/background and installed sidebar icon are the four user-provided images, copied unchanged into embedded resources. Existing catalogue ordering, eight-column Library layout and other game policies are preserved.
 
 ## Install and Play
 

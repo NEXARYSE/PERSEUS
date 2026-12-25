@@ -201,7 +201,7 @@ partial class Launcher : Form {
                 var covers = libraryGrid.Controls.OfType<WallpaperPanel>().ToArray();
                 Func<string,WallpaperPanel> coverById = id => covers.Single(cover => Equals(cover.Tag,id));
                 if (!covers.Select(cover => (string)cover.Tag).SequenceEqual(new[] {
-                    "cod1","coduo","cod2","cod4","waw","mw2r","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","ww2","bo4","hmw","mw2019","cw","vanguard","xdefiant"
+                    "cod1","coduo","cod2","cod4","waw","mw2r","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","ww2","bo4","hmw","xdefiant","mw2019","cw","vanguard"
                 }) || covers[0].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     coverById("bo2").Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     coverById("mw2019").Controls.OfType<Button>().First().Enabled ||
