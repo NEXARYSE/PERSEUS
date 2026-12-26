@@ -89,7 +89,7 @@ partial class Launcher {
     }
 
     async void PollPublicPlayerCounts() {
-        if ((RenderedPage != "Library" && (RenderedPage != "Servers" || ServerGame != null)) ||
+        if ((RenderedPage != "Library" && (RenderedPage != "Servers" || (ServerGame != null && !UsesClientServerBrowser(ServerGame)))) ||
             Offline) {
             PlayerCountsTimer.Stop();
             return;
@@ -120,7 +120,7 @@ partial class Launcher {
             await marneRefresh;
             await marneVRefresh;
             if (IsDisposed || Offline) return;
-            if (RenderedPage == "Servers" && ServerGame == null) RefreshServerOverview();
+            if (RenderedPage == "Servers") {await RefreshServerTotals();RefreshServerOverview();}
             if (RenderedPage != "Library") return;
             foreach (var card in Pages.Controls.OfType<Panel>().SelectMany(grid => grid.Controls.OfType<WallpaperPanel>()))
                 UpdatePlayerBadges(card);

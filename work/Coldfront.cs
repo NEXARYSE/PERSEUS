@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.52";
+    public const string Version = "1.0.53";
 }
 
 public class LauncherData {
@@ -884,6 +884,27 @@ partial class Launcher : Form {
                 probe.ServerGame = null;
                 probe.ShowPage();
                 foreach (Control control in probe.Pages.Controls.Cast<Control>().ToArray()) control.Dispose();
+                foreach(var id in new[] {"bf3","bf4","bf1","bfv","xdefiant"}) {
+                    var entry=LauncherCatalog.Single(game=>game.Id==id);
+                    if(!HasServerList(entry) || !UsesClientServerBrowser(entry)) Environment.Exit(122);
+                    probe.ServerTotals[id]=3;
+                    probe.ShowServerList(entry);
+                    var clientHub=probe.Pages.Controls.OfType<Panel>().Single(panel=>Equals(panel.Tag,"Servers overview"));
+                    var clientCard=clientHub.Controls.OfType<WallpaperPanel>().Single();
+                    var serverTag=clientCard.Controls.OfType<Label>().Single();
+                    if(serverTag.Text!="3 servers" || serverTag.BackColor!=probe.Accent || clientCard.Controls.OfType<PlayerCountBadge>().Any()) Environment.Exit(126);
+                    if(!Equals(clientCard.Tag,id) || clientCard.Controls.OfType<Label>().Count()!=1 ||
+                        !clientHub.Controls.OfType<Button>().Any()) Environment.Exit(123);
+                    foreach(Control control in probe.Pages.Controls.Cast<Control>().ToArray()) control.Dispose();
+                }
+                foreach(var id in new[] {"bf3","bf4","bf1","bfv"}) {
+                    probe.ModGame=LauncherCatalog.Single(game=>game.Id==id);
+                    if(!CatalogModGames.Contains(id)) Environment.Exit(124);
+                    probe.ShowMods();
+                    if(!probe.Pages.Controls.Cast<Control>().Any(control=>Equals(control.Tag,"Client mods"))) Environment.Exit(125);
+                    foreach(Control control in probe.Pages.Controls.Cast<Control>().ToArray()) control.Dispose();
+                }
+                probe.ModGame=null;
                 var serverFixture = ReadServerList("{\"servers\":[{\"id\":\"203.0.113.5:28960\",\"name\":\"Featured fixture\",\"mode\":\"mp\",\"players\":2,\"maxPlayers\":16,\"tag\":{\"featured\":0,\"type\":\"official\"}},{\"id\":\"203.0.113.6:28960\",\"name\":\"Other fixture\",\"mode\":\"zm\",\"players\":1,\"maxPlayers\":8}]}");
                 string copiedCommand = null;
                 probe.ShowServerList(LauncherCatalog.Single(entry => entry.Id == "bo2"),serverFixture,

@@ -35,7 +35,7 @@ partial class Launcher {
                 if (Tactical) using (var outline = Surface.Outline(cover.ClientRectangle,13,true)) cover.Region = new Region(outline);
                 Action openGame = delegate { ModGame = game; ModTab = 0; ShowPage(); };
                 AddGamePickerCaption(cover,game.Title,openGame);
-                var installed = LocalModFolders(game).Count();
+                var installed = UsesClientServerBrowser(game) ? 0 : LocalModFolders(game).Count();
                 if (installed > 0) {
                     var badge = Copy(String.Format(InterfaceCulture,T("{0} installed"),installed),8,Base,true);
                     badge.BackColor = Accent;
@@ -54,6 +54,22 @@ partial class Launcher {
         var selected = ModGame;
         Pages.Controls.Add(HubHero(selected,games,delegate { ModGame = null; ModTab = 0; ShowPage(); },
             entry => { ModGame = entry; ModTab = 0; ShowPage(); }));
+        if(UsesClientServerBrowser(selected)) {
+            string client=selected.Id=="bf3"?"Venice Unleashed":selected.Id=="bf4"?"Warsaw Revamped":"MARNE / DISPATCH";
+            string description=selected.Id=="bf3"?"Join modded VU servers to download their required mods automatically. Server owners can use the official mod setup guide."
+                :selected.Id=="bf4"?"Open Warsaw Revamped to find community servers running custom mods."
+                :"Open DISPATCH, select the game, then use Mods to browse and manage supported mods.";
+            var info=Box("Mods in "+client,description);
+            info.Tag="Client mods";
+            var open=Action(CatalogReady(selected)?"Open "+client:"Setup "+selected.Title,delegate {
+                if(CatalogReady(selected)) StartCatalogMode(selected,0);else ShowCatalogSetup(selected);
+            },true);
+            open.Enabled=!Offline;info.Controls.Add(open);
+            string resource=selected.Id=="bf3"?"https://docs.veniceunleashed.net/hosting/mods/":selected.Id=="bf4"?"https://warsaw.gg/":"https://mods.marne.io";
+            var browse=Action(selected.Id=="bf3"?"Mod setup guide":selected.Id=="bf4"?"Warsaw Revamped website":"Browse MARNE mods",delegate {OpenTarget(resource);});
+            browse.Enabled=!Offline;info.Controls.Add(browse);
+            return;
+        }
         var tabs = Row();
         tabs.Margin = new Padding(0,0,0,14);
         string[] titles = {"Workshop",T("Installed") + "  " + LocalModFolders(selected).Count(),"Import"};
