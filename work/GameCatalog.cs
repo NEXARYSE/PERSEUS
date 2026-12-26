@@ -127,7 +127,8 @@ partial class Launcher {
     bool CatalogModeReady(CatalogGame game,int mode) {
         if (game.ColdWar) return LinkedGame;
         if (game.BattleCat) return BattleCatInstaller.Ready(CatalogFolder(game));
-        if (game.Id == "vanguard" || game.Id == "killzone3") return false;
+        if (game.Id == "killzone3") return Killzone3Setup.Ready(CatalogFolder(game));
+        if (game.Id == "vanguard") return false;
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
         // A missing client can be repaired on Play; it must not hide a saved
@@ -147,13 +148,13 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.DirectDownload || game.WorldWarII || game.BattleCat ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.Id == "killzone3" ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat;
+        button.Enabled = ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "killzone3";
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -193,6 +194,7 @@ partial class Launcher {
     }
 
     async void StartCatalogMode(CatalogGame game,int mode) {
+        if (game.Id == "killzone3") { StartKillzone3(game); return; }
         if (game.ColdWar) { Play(); return; }
         string folder = CatalogFolder(game);
         if (game.BattleCat) {
@@ -334,6 +336,7 @@ partial class Launcher {
     }
 
     void ShowCatalogSetup(CatalogGame game) {
+        if (game.Id == "killzone3") { ShowKillzone3Setup(game); return; }
         if (game.BattleCat) { ShowBattleCatInstall(game); return; }
         bool downloadSelected;
         using (var dialog = CatalogDialog(T("Setup") + " " + game.Title,520,292)) {
@@ -996,7 +999,7 @@ partial class Launcher {
                 : T(entry.DirectDownload || entry.BattleCat ? "Select an existing installation or download the game."
                     : "Select the folder where the game is installed.");
             var action = Action(entry.DirectDownload || entry.WorldWarII || entry.BattleCat ? "Setup" : "Link installed game",
-                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII || entry.BattleCat);
+                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII || entry.BattleCat || entry.Id == "killzone3");
             var description = SettingRow(setup,entry.Title,detail,action);
             if (entry.ColdWar) GameLinkText = description;
         }

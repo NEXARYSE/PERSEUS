@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.44";
+    public const string Version = "1.0.45";
 }
 
 public class LauncherData {
@@ -223,6 +223,8 @@ partial class Launcher : Form {
                     coverById("cw").Controls.OfType<Button>().First().Enabled ||
                     coverById("vanguard").Controls.OfType<Button>().First().Enabled ||
                     coverById("vanguard").Controls.OfType<Button>().First().Text != probe.T("COMING SOON") ||
+                    !coverById("killzone3").Controls.OfType<Button>().First().Enabled ||
+                    coverById("killzone3").Controls.OfType<Button>().First().Text != probe.T("Setup") ||
                     !coverById("xdefiant").Controls.OfType<Button>().First().Enabled ||
                     coverById("xdefiant").Controls.OfType<Button>().First().Text != probe.T("Install") ||
                     !coverById("hmw").Controls.OfType<Button>().First().Enabled ||
