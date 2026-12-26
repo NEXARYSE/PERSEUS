@@ -129,7 +129,8 @@ partial class Launcher {
         if (game.Id == "vanguard") return false;
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
-        if (game.WorldWarII && !File.Exists(Path.Combine(folder,"s2x.exe"))) return false;
+        // A missing client can be repaired on Play; it must not hide a saved
+        // base-game installation or make users download WWII again.
         if (game.Id == "mwr" && !File.Exists(Path.Combine(folder,"h1-mod.exe"))) return false;
         if (game.Id == "mw2r" && !File.Exists(Path.Combine(folder,"h2-mod.exe"))) return false;
         string component = game.RequiredComponents.Length > mode ? game.RequiredComponents[mode]
@@ -161,6 +162,7 @@ partial class Launcher {
     void CatalogActivate(CatalogGame game) {
         if (CatalogDownloadId == game.Id) return;
         if (!CatalogReady(game)) { ShowCatalogSetup(game); return; }
+        if (game.WorldWarII) { StartCatalogMode(game,1); return; }
         if (game.Executables.Length == 1) { StartCatalogMode(game,0); return; }
         var placement = GamePlacementFor(game);
         if (placement != null && placement.Mode >= 0 && placement.Mode < game.Executables.Length &&
@@ -209,6 +211,12 @@ partial class Launcher {
                 if (Offline) throw new IOException("Connect to the internet to verify and prepare the WWII runtime.");
                 await BlackOpsIIInstaller.Install(folder,"ww2",new[] {"s2x"},new string[0],null,CancellationToken.None,true);
                 RetireWorldWarIILegacyRules(Path.Combine(folder,".perseus-clients","s2x"));
+                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"s2x");
+                BlackOpsIIInstaller.DeployExactWorldWarIIClient(folder,appData);
+                RetireWorldWarIILegacyRules(appData);
+                var start = WorldWarIIRuntimeStartInfo(folder,mode);
+                OpenTarget(start.FileName,start.Arguments);
+                return;
             }
             if (!File.Exists(client)) { OpenTarget(original); return; }
             if (game.Horizon) BlackOpsIIInstaller.ApplyHorizonClientSettings(folder);
@@ -221,20 +229,11 @@ partial class Launcher {
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CallofDuty4MW");
                 BlackOpsIIInstaller.DeployClientRuntime(runtime,appData);
             }
-            if (selected == "boiii.exe" || selected == "iw7-mod.exe" || selected == "h1-mod.exe" || selected == "h2-mod.exe" ||
-                (game.WorldWarII && selected == "s2x.exe")) {
+            if (selected == "boiii.exe" || selected == "iw7-mod.exe" || selected == "h1-mod.exe" || selected == "h2-mod.exe") {
                 string runtime = Path.Combine(folder,".perseus-clients",game.Clients[0]);
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     selected == "iw7-mod.exe" ? Path.Combine("auroramod","iw7-mod") : game.Clients[0]);
-                if (game.WorldWarII) BlackOpsIIInstaller.DeployExactWorldWarIIClient(folder,appData);
-                else BlackOpsIIInstaller.DeployClientRuntime(runtime,appData);
-                if (game.WorldWarII) {
-                    if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
-                        throw new IOException("Close WWII before starting it again so its profile can be updated safely.");
-                    RetireWorldWarIILegacyRules(appData);
-                    await PrepareWorldWarII(appData,mode,folder);
-                    if (IsDisposed) return;
-                }
+                BlackOpsIIInstaller.DeployClientRuntime(runtime,appData);
             }
             string args = selected == "alterware-launcher.exe" ? (game.Id == "mw2" ? "iw4x-sp" : "iw5-mod")
                 : selected == "iw3sp_mod.exe" ? "+set iw3sp_auto_update 0"
@@ -242,11 +241,7 @@ partial class Launcher {
                 : game.Id == "coduo" ? "+set com_hunkmegs 512 +set r_lodbias -1000"
                 : game.DefaultArguments;
             if (game.ModeArguments.Length > mode) args = (args + " " + game.ModeArguments[mode]).Trim();
-            if (game.WorldWarII) args += " +set cg_unlockall_items 1 +set cg_unlockall_loot 1 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1";
-            if (game.WorldWarII) {
-                var runtimeStart = WorldWarIIRuntimeStartInfo(folder,mode);
-                OpenTarget(runtimeStart.FileName,runtimeStart.Arguments);
-            } else OpenTarget(client,args);
+            OpenTarget(client,args);
         } catch (Exception ex) { Error("Could not open the game client.",ex); }
         finally { if (game.WorldWarII) PreparingWorldWarII = false; }
     }
@@ -655,6 +650,7 @@ partial class Launcher {
             }
             if (!IsDisposed) {
                 if (game.BattleCat) BattleCatInstaller.ConfigureServer(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BattleCat"),Data.PlayerName);
+                if (game.WorldWarII) WorldWarIIReloaded.Prepare(destination);
                 StoreGamePlacement(game,destination,null);
                 CatalogDownloadMeter.Fraction = 1;
                 CatalogDownloadMeter.Invalidate();
@@ -977,7 +973,7 @@ partial class Launcher {
             case "aw": return "Use exoskeleton abilities in the campaign, multiplayer, Survival, and Exo Zombies through S1x.";
             case "bo3": return "Play the Black Ops III campaign, multiplayer, and Zombies with the BOIII community client.";
             case "mwr": return "Play the remastered Modern Warfare campaign and Multiplayer with H1-Mod.";
-            case "ww2": return "Play the World War II campaign, Multiplayer, and Zombies with S2x.";
+            case "ww2": return "Open Cod Reloaded to join World War II Multiplayer and Zombies servers.";
             case "hmw": return "Play community multiplayer on the Modern Warfare Remastered engine with HorizonMW.";
             case "mw2r": return "Experience the Modern Warfare 2 campaign remastered with H2-Mod.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";

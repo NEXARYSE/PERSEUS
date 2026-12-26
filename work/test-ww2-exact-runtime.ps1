@@ -38,38 +38,43 @@ Assert (!(Test-Path (Join-Path $target 'profiles/do-not-deploy.txt'))) 'Deployme
 foreach($row in $rows|Where-Object {$_[0] -ne 's2x.exe'}) {
     Assert ((Get-FileHash (Join-Path $target $row[0]) -Algorithm SHA1).Hash -eq $row[2]) ('Deployed runtime changed: '+$row[0])
 }
-$sourceRules=Join-Path $env:TEMP 'perseus-ww2-upstream-v1.0.26/NexaverseRules.lua'
-Assert ((Get-FileHash $sourceRules).Hash -eq (Get-FileHash work/game-assets/ww2-nexaverse-rules.lua).Hash) 'Rules template is not byte-identical to upstream 1.0.26'
+Assert ((Get-FileHash work/game-assets/ww2-nexaverse-rules.lua).Hash -eq '0400FA4BAABEFCD3F038798AE54BAD903A7A5043092736D63CE1930C74364F58') 'Rules template differs from inspected upstream 1.0.26'
+$launcherRoot=Join-Path $root '.perseus-clients/cod-reloaded'
+[IO.Directory]::CreateDirectory($launcherRoot)|Out-Null
+$config=Join-Path $launcherRoot 'config.txt'
+[IO.File]::WriteAllText($config,"gate_url=https://example.test`ncustom=preserve`ngame_folder=C:\old`ngame_folder=C:\duplicate`n")
+$profile=Join-Path $root 'profiles/profile.txt'
+[IO.Directory]::CreateDirectory((Split-Path $profile))|Out-Null
+[IO.File]::WriteAllText($profile,'existing-named-profile')
 foreach($mode in 0,1,2) {
     $info=$start.Invoke($null,[object[]]@([string]$root,[int]$mode))
-    Assert ($info.FileName -eq (Join-Path $root 's2x.exe') -and $info.WorkingDirectory -eq $root) 'Play targets a launcher instead of the native runtime'
-    Assert (!$info.Arguments.Contains('-profile') -and $info.Arguments.Contains(@('-singleplayer','-multiplayer','-zombies +zombiesMode 1')[$mode])) 'Runtime launch overrides the saved profile or drops the selected game mode'
-    Assert ($info.Arguments.Contains('cg_unlockall_items 1') -and $info.Arguments.Contains('cg_unlockall_loot 1')) 'WWII Unlock All was not restored'
-    Assert ($info.Arguments.Contains('master_server_enable 1')) 'WWII community discovery was not enabled'
+    Assert ($info.FileName -eq (Join-Path $launcherRoot 'Cod.Reloaded.exe') -and $info.WorkingDirectory -eq $launcherRoot) 'Play does not target Cod Reloaded'
+    Assert ([string]::IsNullOrEmpty($info.Arguments)) 'Unsupported profile/mode arguments were passed to Cod Reloaded'
+    Assert ((Get-FileHash $info.FileName).Hash -eq '57A0148258ED77165F86E0215EC05404230FE01804EC195EAC32E6371F169578') 'Supplied launcher/profile patch differs'
 }
-$probeRoot=Join-Path $root 'launch-probe'
-[IO.Directory]::CreateDirectory($probeRoot)|Out-Null
-$probeSource=Join-Path $probeRoot 'probe.cs'
-[IO.File]::WriteAllText($probeSource,@'
-using System;
-using System.IO;
-class Probe {
- static void Main(string[] args) {
-  File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"runtime-started.txt"),String.Join("\n",args));
- }
+$text=Get-Content $config -Raw
+Assert ($text.Contains('game_folder='+$root) -and @($text -split "`n"|Where-Object {$_ -like 'game_folder=*'}).Count -eq 1) 'WWII folder was not linked unambiguously'
+Assert ($text.Contains('gate_url=https://example.test') -and $text.Contains('custom=preserve')) 'Existing launcher options were reset'
+Assert ((Get-Content $profile -Raw) -eq 'existing-named-profile') 'Profile selector was changed'
+Assert (@(Get-ChildItem $launcherRoot -Filter 'config.txt.before-perseus-*').Count -eq 1) 'Settings backup/idempotence failed'
+$external=[Reflection.Assembly]::LoadFile($info.FileName)
+$argsMethod=$external.GetTypes()|ForEach-Object {$_.GetMethod('BuildClientArgs',$flags)}|Where-Object {$_}|Select-Object -First 1
+$nativeArgs=$argsMethod.Invoke($null,[object[]]@([string]$root,[string]'203.0.113.1:27015'))
+Assert (!$nativeArgs.Contains('-profile') -and $nativeArgs.Contains('+connect 203.0.113.1:27015')) 'Profile override remains or joining was broken'
+$source=[IO.File]::ReadAllBytes('C:/Users/tratr/Downloads/Cod.Reloaded.exe')
+$embedded=[IO.File]::ReadAllBytes($info.FileName)
+$old=[Text.Encoding]::Unicode.GetBytes('-profile default')
+$new=[Text.Encoding]::Unicode.GetBytes((' '*('-profile default'.Length)))
+$offset=-1
+for($i=0;$i -le $source.Length-$old.Length;$i++) {
+    if($source[$i] -eq $old[0]) {
+        $same=$true
+        for($j=1;$j -lt $old.Length;$j++){if($source[$i+$j] -ne $old[$j]){$same=$false;break}}
+        if($same){Assert ($offset -eq -1) 'Multiple profile arguments';$offset=$i}
+    }
 }
-'@)
-& C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe /nologo /target:winexe ('/out:'+(Join-Path $probeRoot 's2x.exe')) $probeSource
-Assert ($LASTEXITCODE -eq 0) 'Runtime launch probe compilation failed'
-$probeStart=$start.Invoke($null,[object[]]@([string]$probeRoot,[int]1))
-$process=[Diagnostics.Process]::Start($probeStart)
-Assert ($process.WaitForExit(5000) -and $process.ExitCode -eq 0) 'Direct runtime launch probe did not complete'
-$process.Dispose()
-$arguments=Get-Content (Join-Path $probeRoot 'runtime-started.txt') -Raw
-Assert ($arguments.Contains('-multiplayer') -and !$arguments.Contains('-profile')) 'Direct launch dropped its mode or forced a different profile'
-$catalog=$type.GetField('LauncherCatalog',$flags).GetValue($null)
-$game=@($catalog|Where-Object {$_.GetType().GetField('Id').GetValue($_) -eq 'ww2'})[0]
-Assert ($game.GetType().GetProperty('DirectDownload').GetValue($game,$null)) 'WWII installer still delegates to a second launcher'
-Assert (@($game.GetType().GetField('ClientModes').GetValue($game)|Where-Object {$_ -ne 's2x.exe'}).Count -eq 0) 'A WWII mode still targets the external launcher'
-Write-Output 'PASS: all 39 exact upstream runtime files, real client-install/deploy byte preservation, unchanged rules template, SP/MP/Zombies direct-runtime targets and arguments, actual isolated launch probe, in-PERSEUS installation restored; native game not executed'
+Assert ($offset -ge 0) 'Supplied launcher profile argument not found'
+[Array]::Copy($new,0,$source,$offset,$new.Length)
+Assert ([Convert]::ToBase64String($source) -eq [Convert]::ToBase64String($embedded)) 'Other supplied launcher bytes were modified'
+Write-Output 'PASS: 39 native package files/install/deploy preserved; exact supplied Cod Reloaded plus approved profile-only patch; linked folder, settings backup/idempotence, all launch descriptors, join arguments and profile preservation. Native game/launcher UI not executed by this test.'
 Write-Output ('Fixtures: '+$root)

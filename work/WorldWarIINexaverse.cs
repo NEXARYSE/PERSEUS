@@ -8,6 +8,60 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
+static class WorldWarIIReloaded {
+    // Supplied 1.1.0.0 launcher with the user-approved, same-length replacement
+    // of its single '-profile default' string by spaces. No profiles are edited.
+    internal const string Hash = "57A0148258ED77165F86E0215EC05404230FE01804EC195EAC32E6371F169578";
+    static void Safe(string path) {
+        for (var dir = new DirectoryInfo(Path.GetDirectoryName(path)); dir != null; dir = dir.Parent)
+            if (dir.Exists && (dir.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Cod Reloaded cannot write through linked folders.");
+        if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Cod Reloaded cannot replace a linked file.");
+    }
+    static string Digest(string path) {
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+        using (var file = File.OpenRead(path)) return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","");
+    }
+    static void Replace(string path,Action<string> write) {
+        Safe(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try {
+            write(temp);
+            if (File.Exists(path)) File.Replace(temp,path,path + ".before-perseus-" + Guid.NewGuid().ToString("N"));
+            else File.Move(temp,path);
+        } finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+    internal static string Prepare(string folder) {
+        folder = Path.GetFullPath(folder);
+        if (!File.Exists(Path.Combine(folder,"s2x.exe"))) throw new IOException("The WWII client is missing. Repair the client first.");
+        string root = Path.Combine(folder,".perseus-clients","cod-reloaded");
+        string exe = Path.Combine(root,"Cod.Reloaded.exe");
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName("Cod.Reloaded")) using (process)
+            throw new IOException("Close Cod Reloaded before opening it again through PERSEUS.");
+        Safe(exe);
+        if (!File.Exists(exe) || Digest(exe) != Hash) Replace(exe,delegate(string temp) {
+            using (var resource = typeof(WorldWarIIReloaded).Assembly.GetManifestResourceStream("Cod.Reloaded.exe"))
+            using (var output = File.Create(temp)) {
+                if (resource == null) throw new InvalidDataException("The supplied Cod Reloaded package is missing.");
+                resource.CopyTo(output);
+            }
+            if (new FileInfo(temp).Length != 436224 || Digest(temp) != Hash)
+                throw new InvalidDataException("The supplied Cod Reloaded package failed verification.");
+        });
+        string config = Path.Combine(root,"config.txt");
+        Safe(config);
+        var lines = File.Exists(config) ? File.ReadAllLines(config).ToList() : new List<string>();
+        lines.RemoveAll(line => String.Equals(line.Split(new[] {'='},2)[0].Trim(),"game_folder",StringComparison.OrdinalIgnoreCase));
+        lines.Add("game_folder=" + folder);
+        string text = String.Join(Environment.NewLine,lines) + Environment.NewLine;
+        if (!File.Exists(config) || File.ReadAllText(config) != text)
+            Replace(config,temp => File.WriteAllText(temp,text,new UTF8Encoding(false)));
+        return exe;
+    }
+}
+
 partial class Launcher {
     const string WorldWarIIHost = "194.156.89.66";
     const string WorldWarIIServerFeed = "http://194.156.89.66:27080/v1/servers";
@@ -49,11 +103,10 @@ partial class Launcher {
 
     static System.Diagnostics.ProcessStartInfo WorldWarIIRuntimeStartInfo(string folder,int mode) {
         if (mode < 0 || mode > 2) throw new ArgumentOutOfRangeException("mode");
-        string runtime = Path.Combine(folder,"s2x.exe");
-        if (!File.Exists(runtime)) throw new FileNotFoundException("The WWII runtime is missing. Verify the installation.",runtime);
-        string arguments = "-noupdate " + new[] {"-singleplayer","-multiplayer","-zombies +zombiesMode 1"}[mode] +
-            " +set cg_unlockall_items 1 +set cg_unlockall_loot 1 +set cg_lootRarityScale 3 +set sv_allowAimAssist 1 +set master_server_enable 1";
-        return new System.Diagnostics.ProcessStartInfo(runtime,arguments) { WorkingDirectory = folder, UseShellExecute = true };
+        string runtime = WorldWarIIReloaded.Prepare(folder);
+        // Cod Reloaded chooses Multiplayer/Zombies from its server cards. Its
+        // command line has no supported game-mode or game-directory switches.
+        return new System.Diagnostics.ProcessStartInfo(runtime) { WorkingDirectory = Path.GetDirectoryName(runtime), UseShellExecute = true };
     }
 
     static void RetireWorldWarIILegacyRules(string root) {

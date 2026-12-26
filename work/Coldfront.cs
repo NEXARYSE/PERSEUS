@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.42";
+    public const string Version = "1.0.43";
 }
 
 public class LauncherData {
@@ -153,6 +153,21 @@ partial class Launcher : Form {
                 var wwiiReloaded = LauncherCatalog.Single(game => game.WorldWarII);
                 if (!wwiiReloaded.DirectDownload || wwiiReloaded.Executables.Length != 3 ||
                     wwiiReloaded.ClientModes.Any(client => client != "s2x.exe")) Environment.Exit(205);
+                var wwiiFixture = Path.Combine(Folder,"WWII-linked-fixture");
+                Directory.CreateDirectory(wwiiFixture);
+                File.WriteAllText(Path.Combine(wwiiFixture,"s2_mp64_ship.exe"),"base-game fixture");
+                probe.StoreGamePlacement(wwiiReloaded,wwiiFixture,1);
+                if (!probe.CatalogModeReady(wwiiReloaded,1) || !probe.CatalogReady(wwiiReloaded)) Environment.Exit(206);
+                using (var reloaded = new Launcher()) {
+                    if (reloaded.CatalogFolder(wwiiReloaded) != wwiiFixture || !reloaded.CatalogReady(wwiiReloaded)) Environment.Exit(207);
+                }
+                File.WriteAllText(Path.Combine(wwiiFixture,".perseus-install.lock"),"");
+                if (probe.CatalogReady(wwiiReloaded)) Environment.Exit(208);
+                File.WriteAllText(Path.Combine(wwiiFixture,".perseus-base"),"");
+                File.WriteAllText(Path.Combine(wwiiFixture,".perseus-mp"),"");
+                if (!probe.CatalogReady(wwiiReloaded)) Environment.Exit(209);
+                probe.Data.GamePlacements.Remove(probe.GamePlacementFor(wwiiReloaded));
+                probe.Save();
                 if (!horizon.DirectDownload || probe.CatalogActionLabel(horizon,false) != "Install") Environment.Exit(201);
                 Func<string> horizonDestination;
                 Func<string[]> horizonSelection;
