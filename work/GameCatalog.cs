@@ -38,18 +38,18 @@ partial class Launcher {
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
         public bool BattleCat { get { return Id == "xdefiant"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && Id != "killzone3" && Id != "bf3" && Id != "bf4" && !BattleCat; } }
+        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && Id != "bf3" && Id != "bf4" && Id != "bf1" && !BattleCat; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
-                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" || Id == "killzone3" || Id == "bf3" || Id == "bf4" || BattleCat ? ".png" : ".jpg"));
+                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" || Id == "bf3" || Id == "bf4" || BattleCat ? ".png" : ".jpg"));
                 return cover;
             }
         }
         public Bitmap Hero {
             get {
                 if (ColdWar) return null;
-                if (hero == null) hero = WallpaperPanel.LoadArtwork(Id + ".hero.jpg");
+                if (hero == null) hero = WallpaperPanel.LoadArtwork(Id + (Id == "bf1" ? ".hero.png" : ".hero.jpg"));
                 return hero;
             }
         }
@@ -67,7 +67,6 @@ partial class Launcher {
             defaultArguments:"-singleplayer +set cg_auto_update 0"),
         new CatalogGame("mw2","Modern Warfare 2","iw4sp.exe|iw4mp.exe","iw4x","alterware-launcher.exe|iw4x.exe"),
         new CatalogGame("bo1","Black Ops","BlackOps.exe|BlackOpsMP.exe|BlackOps.exe","alt-launchers","plutonium.exe|plutonium.exe|plutonium.exe"),
-        new CatalogGame("killzone3","Killzone 3","PS3_GAME/USRDIR/EBOOT.BIN"),
         new CatalogGame("bf3","Battlefield 3","bf3.exe"),
         new CatalogGame("mw3","Modern Warfare 3","iw5sp.exe|iw5mp.exe","alt-launchers","alterware-launcher.exe|plutonium.exe"),
         new CatalogGame("bo2","Black Ops II","t6sp.exe|t6mp.exe|t6zm.exe","t6","T6SP-Mod.exe|plutonium.exe|plutonium.exe"),
@@ -78,6 +77,7 @@ partial class Launcher {
             "s1x","s1x.exe|s1x.exe|s1x.exe|s1x.exe","sp|base|dlc|base",
             "-singleplayer|-multiplayer|-zombies|-survival","-noupdate"),
         new CatalogGame("bo3","Black Ops III","BlackOps3.exe|BlackOps3.exe|BlackOps3.exe","boiii","boiii.exe|boiii.exe|boiii.exe"),
+        new CatalogGame("bf1","Battlefield 1","bf1.exe"),
         new CatalogGame("iw","Infinite Warfare","iw7_ship.exe|iw7_ship.exe|iw7_ship.exe","iw7-mod",
             "iw7-mod.exe|iw7-mod.exe|iw7-mod.exe","sp|base|base",defaultArguments:"-noupdate"),
         new CatalogGame("mwr","Modern Warfare Remastered","h1_sp64_ship.exe|h1_mp64_ship.exe","h1-mod",
@@ -128,9 +128,9 @@ partial class Launcher {
     bool CatalogModeReady(CatalogGame game,int mode) {
         if (game.ColdWar) return LinkedGame;
         if (game.BattleCat) return BattleCatInstaller.Ready(CatalogFolder(game));
-        if (game.Id == "killzone3") return Killzone3Setup.Ready(CatalogFolder(game));
         if (game.Id == "bf3") return VeniceUnleashedInstaller.Ready(CatalogFolder(game));
         if (game.Id == "bf4") return WarsawRevampedInstaller.Ready(CatalogFolder(game));
+        if (game.Id == "bf1") return MarneInstaller.Ready(CatalogFolder(game));
         if (game.Id == "vanguard") return false;
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
@@ -151,13 +151,13 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.Id == "killzone3" || game.Id == "bf3" || game.Id == "bf4" ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "killzone3" || game.Id == "bf3" || game.Id == "bf4";
+        button.Enabled = ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -199,7 +199,7 @@ partial class Launcher {
     async void StartCatalogMode(CatalogGame game,int mode) {
         if (game.Id == "bf3") {StartVenice(game);return;}
         if (game.Id == "bf4") {StartWarsaw(game);return;}
-        if (game.Id == "killzone3") { StartKillzone3(game); return; }
+        if (game.Id == "bf1") {StartMarne(game);return;}
         if (game.ColdWar) { Play(); return; }
         string folder = CatalogFolder(game);
         if (game.BattleCat) {
@@ -348,7 +348,7 @@ partial class Launcher {
     void ShowCatalogSetup(CatalogGame game) {
         if (game.Id == "bf3") {ShowVeniceSetup(game);return;}
         if (game.Id == "bf4") {ShowWarsawSetup(game);return;}
-        if (game.Id == "killzone3") { ShowKillzone3Setup(game); return; }
+        if (game.Id == "bf1") {ShowMarneSetup(game);return;}
         if (game.BattleCat) { ShowBattleCatInstall(game); return; }
         bool downloadSelected;
         using (var dialog = CatalogDialog(T("Setup") + " " + game.Title,520,292)) {
@@ -497,9 +497,7 @@ partial class Launcher {
 
 
     Form CreateInstallOptions(CatalogGame game,out Func<string> destination,out Func<string[]> selectedComponents) {
-        var available = game.Id == "killzone3" ? new[] {
-            new BlackOpsIIInstaller.InstallComponent { Id="base",Label="Base Game (Killzone 3 BCUS98234)",Required=true,Visible=true,Size=Killzone3Installer.ArchiveSize }
-        } : game.BattleCat ? new[] {
+        var available = game.BattleCat ? new[] {
             new BlackOpsIIInstaller.InstallComponent { Id="base",Label="Base Game (XDefiant Season 3)",Required=true,Visible=true,Size=XDefiantInstaller.ArchiveSize },
             new BlackOpsIIInstaller.InstallComponent { Id="battlecat",Label="BattleCat Client",Required=true,Visible=true,Size=BattleCatInstaller.PackageSize }
         } : BlackOpsIIInstaller.GetComponents(game.Id).Where(component => component.Visible).ToArray();
@@ -522,8 +520,7 @@ partial class Launcher {
             string selected = folder.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
             string name = game.Title.Replace(":","");
             bool existingHorizonBase = (game.Horizon && File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) ||
-                (game.BattleCat && File.Exists(Path.Combine(folder,"XDefiant.exe"))) ||
-                (game.Id == "killzone3" && Killzone3Installer.FindGame(folder)!=null);
+                (game.BattleCat && File.Exists(Path.Combine(folder,"XDefiant.exe")));
             path.Text = existingHorizonBase || String.Equals(Path.GetFileName(selected),name,StringComparison.OrdinalIgnoreCase)
                 ? folder : Path.Combine(folder,name);
         },true);
@@ -539,7 +536,7 @@ partial class Launcher {
             var row = new Panel { BackColor = TileColor, Location = new Point(9,8+choices.Count*42), Size = new Size(454,39) };
             var choice = new InstallComponentChoice(Accent,Ink,component.Required ? T("Required").ToUpperInvariant() : null) {
                 Text = T(component.Label) + (unavailable ? " · " + T("Unavailable") : ""), Tag = component.Id, Font = NavFont,
-                FitTitle = game.Horizon || game.BattleCat || game.Id == "killzone3",
+                FitTitle = game.Horizon || game.BattleCat,
                 AccessibleName = T(component.Label) + (component.Required ? " · " + T("Required") : ""),
                 Checked = !unavailable && (component.Required || component.DefaultEnabled || BlackOpsIIInstaller.IsInstalled(path.Text,component.Id)),
                 Enabled = !component.Required && !unavailable, Bounds = new Rectangle(9,0,341,39), BackColor = TileColor
@@ -562,8 +559,7 @@ partial class Launcher {
             using (var separator = new Pen(BorderColor)) e.Graphics.DrawLine(separator,16,46,info.Width-17,46);
         };
         Action updateEstimate = delegate {
-            long size = game.Id == "killzone3" ? (Killzone3Installer.FindGame(path.Text)==null ? Killzone3Installer.ArchiveSize : 0)
-                : game.BattleCat ? XDefiantInstaller.DownloadSize(path.Text) : BlackOpsIIInstaller.GetSize(game.Id,game.Clients,selection());
+            long size = game.BattleCat ? XDefiantInstaller.DownloadSize(path.Text) : BlackOpsIIInstaller.GetSize(game.Id,game.Clients,selection());
             if (game.BattleCat) foreach (Control row in components.Controls) {
                 var baseSize = row.Controls.OfType<Label>().FirstOrDefault(label => Equals(label.Tag,"base"));
                 if (baseSize != null) baseSize.Text = XDefiantInstaller.HasGame(path.Text) ? "Installed" : InstallSize(XDefiantInstaller.ArchiveSize);
@@ -644,12 +640,12 @@ partial class Launcher {
                         CatalogDownloadStatus.Text = String.Format(InterfaceCulture,"{0}  ·  {1:N0}/{2:N0}  ·  {3} / {4}  ·  {5}/s  ·  {6}",
                             game.Title,value.ReadyFiles,value.TotalFiles,TransferSize(value.ReadyBytes),TransferSize(value.TotalBytes),
                             TransferSize(speed),value.Path);
-                        if (game.BattleCat || game.Id == "killzone3" || game.Id == "bf3" || game.Id == "bf4") CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
+                        if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1") CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
                     });
                     try {
-                        if (game.Id == "bf4") await WarsawRevampedInstaller.Install(destination,progress,transfer.Token);
+                        if (game.Id == "bf1") await MarneInstaller.Install(destination,progress,transfer.Token);
+                        else if (game.Id == "bf4") await WarsawRevampedInstaller.Install(destination,progress,transfer.Token);
                         else if (game.Id == "bf3") await VeniceUnleashedInstaller.Install(destination,progress,transfer.Token);
-                        else if (game.Id == "killzone3") await Killzone3Installer.Install(destination,KillzoneDownloadEmulator,progress,transfer.Token);
                         else if (game.BattleCat) await XDefiantInstaller.Install(destination,progress,transfer.Token);
                         else await BlackOpsIIInstaller.Install(destination,game.Id,game.Clients,components,progress,transfer.Token,clientsOnly);
                         break;
@@ -675,6 +671,7 @@ partial class Launcher {
                 if (game.BattleCat) BattleCatInstaller.ConfigureServer(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BattleCat"),Data.PlayerName);
                 if (game.WorldWarII) WorldWarIIReloaded.Prepare(destination);
                 StoreGamePlacement(game,destination,null);
+                if (game.Id == "bf1") StartMarne(game);
                 CatalogDownloadMeter.Fraction = 1;
                 CatalogDownloadMeter.Invalidate();
                 CatalogDownloadPercent.Text = "100%";
@@ -1003,7 +1000,7 @@ partial class Launcher {
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Play the reimagined Modern Warfare campaign, then join multiplayer or Special Ops.";
             case "vanguard": return "Fight across World War II in the campaign, then play Multiplayer or Zombies.";
-            case "killzone3": return "Battle the Helghast in the campaign, then play multiplayer or Botzone.";
+            case "bf1": return "Fight across World War I in the campaign, or join community multiplayer through MARNE.";
             case "bf4": return "Play Battlefield 4 on community servers through Warsaw Revamped, with support for custom mods and AI soldiers.";
             case "bf3": return "Play the campaign, then fight across large-scale multiplayer maps with infantry, vehicles, and aircraft.";
             case "xdefiant": return "Play fast-paced, faction-based multiplayer on community servers with BattleCat.";
@@ -1020,7 +1017,7 @@ partial class Launcher {
                 : T(entry.DirectDownload || entry.BattleCat ? "Select an existing installation or download the game."
                     : "Select the folder where the game is installed.");
             var action = Action(entry.DirectDownload || entry.WorldWarII || entry.BattleCat ? "Setup" : "Link installed game",
-                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII || entry.BattleCat || entry.Id == "killzone3" || entry.Id == "bf3" || entry.Id == "bf4");
+                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII || entry.BattleCat || entry.Id == "bf3" || entry.Id == "bf4" || entry.Id == "bf1");
             var description = SettingRow(setup,entry.Title,detail,action);
             if (entry.ColdWar) GameLinkText = description;
         }

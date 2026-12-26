@@ -27,7 +27,7 @@ static class VeniceUnleashedInstaller {
     internal static ProcessStartInfo StartInfo(string game) {
         if(!Ready(game)) throw new IOException("Use Battlefield 3 Setup to install Venice Unleashed first.");
         string root=ClientFolder(game);
-        return new ProcessStartInfo(Path.Combine(root,"vu.exe"),"-gamepath "+Killzone3Setup.Quote(Path.GetFullPath(game))) {WorkingDirectory=root,UseShellExecute=true};
+        return new ProcessStartInfo(Path.Combine(root,"vu.exe"),"-gamepath \""+Path.GetFullPath(game).Replace('\\','/')+"\"") {WorkingDirectory=root,UseShellExecute=true};
     }
     static void Report(IProgress<BlackOpsIIInstaller.InstallProgress> progress,string message,double fraction,long received=0) {
         if(progress!=null) progress.Report(new BlackOpsIIInstaller.InstallProgress(received,PackageSize,received,0,1,message,fraction));

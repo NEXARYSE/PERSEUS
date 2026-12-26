@@ -11,14 +11,6 @@ $combineArgs[0]=[Nullable[long][]]@(0,0)
 if($combine.Invoke($null,$combineArgs) -ne 0){throw 'Combined genuine zero was lost'}
 $combineArgs[0]=[Nullable[long][]]@(40,$null)
 if($null -ne $combine.Invoke($null,$combineArgs)){throw 'An unavailable server was silently counted as zero'}
-$read=$type.GetMethod('ReadKillzonePlayers',$flags)
-foreach($fixture in @(@{json='[]';count=0},@{json='[{"applicationId":23044,"playerCount":5},{"applicationId":23044,"playerCount":3}]';count=8})) {
- if($read.Invoke($null,[object[]]@([string]$fixture.json)) -ne $fixture.count){throw 'Killzone live count parser lost rooms or zero'}
-}
-foreach($json in @('{}','[{"applicationId":23044,"playerCount":-1}]','[{"applicationId":21784,"playerCount":39}]','[{"applicationId":23044,"playerCount":"39"}]')) {
- $rejected=$false;try{$read.Invoke($null,[object[]]@([string]$json))|Out-Null}catch{$rejected=$true}
- if(!$rejected){throw 'Invalid Killzone count accepted'}
-}
 $pinMethod=$type.GetMethod('PublicCertificatePin',$flags)
 $verify=$type.GetMethod('StatusCertificateMatches',$flags)
 $pem=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'battlecat-status-public.pem'))
@@ -28,7 +20,7 @@ if($pin -ne $type.GetField('PerseusStatusPin',$flags).GetRawConstantValue()){thr
 if(!$verify.Invoke($null,[object[]]@($raw,[string]$pin,[DateTime]::UtcNow))){throw 'Trusted current certificate rejected'}
 if($verify.Invoke($null,[object[]]@($raw,'sha256//wrong',[DateTime]::UtcNow))){throw 'Wrong certificate pin accepted'}
 if($verify.Invoke($null,[object[]]@($raw,[string]$pin,[DateTime]::MaxValue))){throw 'Expired certificate accepted'}
-Write-Output 'PASS: Killzone counts, zero, invalid-response rejection, public-key pin, wrong-pin rejection, and certificate validity.'
+Write-Output 'PASS: public-key pin, wrong-pin rejection, and certificate validity.'
 $installer=$assembly.GetType('BattleCatInstaller',$true)
 $config=$installer.GetMethod('ConfigureServer',$flags)
 $directory=[string](Join-Path $PSScriptRoot ('test-defaults-'+[Guid]::NewGuid().ToString('N')))
@@ -70,6 +62,4 @@ if($Live) {
   if($null -eq $value){throw ('Live pinned count unavailable: '+$url)}
   Write-Output ($url+' verified players: '+$value)
  }
- $json=(Invoke-WebRequest 'https://api.psrewired.com/eu/api/rooms?applicationId=23044' -UseBasicParsing -TimeoutSec 8).Content
- Write-Output ('PS Rewired verified Killzone 3 players: '+$read.Invoke($null,[object[]]@([string]$json)))
 }
