@@ -14,16 +14,16 @@ static class MarneInstaller {
     internal static string InstalledClientPath {get {return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Dispatch","Dispatch.exe");}}
     internal static string BootstrapPath(string folder) {return Path.Combine(folder,".perseus-clients","marne","Dispatch.exe");}
     internal static string ClientPath(string folder) {return File.Exists(InstalledClientPath)?InstalledClientPath:BootstrapPath(folder);}
-    internal static void ValidateGame(string folder) {
-        if(String.IsNullOrWhiteSpace(folder) || !File.Exists(Path.Combine(folder,"bf1.exe")) || !Directory.Exists(Path.Combine(folder,"Data")))
-            throw new IOException("Select the completed Battlefield 1 installation containing bf1.exe and Data. Finish installing through EA or Steam first.");
+    internal static void ValidateGame(string folder,string gameId="bf1") {
+        if(String.IsNullOrWhiteSpace(folder) || !File.Exists(Path.Combine(folder,gameId+".exe")) || !Directory.Exists(Path.Combine(folder,"Data")))
+            throw new IOException("Select the completed game installation containing its executable and Data. Finish installing through EA or Steam first.");
     }
-    internal static bool Ready(string folder) {
-        try {ValidateGame(folder);return File.Exists(ClientPath(folder));}
+    internal static bool Ready(string folder,string gameId="bf1") {
+        try {ValidateGame(folder,gameId);return File.Exists(ClientPath(folder));}
         catch(IOException) {return false;} catch(UnauthorizedAccessException) {return false;} catch(ArgumentException) {return false;}
     }
-    internal static ProcessStartInfo StartInfo(string folder) {
-        if(!Ready(folder)) throw new IOException("Set up Battlefield 1 and DISPATCH first.");
+    internal static ProcessStartInfo StartInfo(string folder,string gameId="bf1") {
+        if(!Ready(folder,gameId)) throw new IOException("Set up Battlefield 1 and DISPATCH first.");
         string client=ClientPath(Path.GetFullPath(folder));
         return new ProcessStartInfo(client) {WorkingDirectory=Path.GetDirectoryName(client),UseShellExecute=true};
     }
@@ -32,14 +32,14 @@ static class MarneInstaller {
         using(var stream=File.OpenRead(path)) using(var sha=SHA256.Create())
             if(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")!=PackageHash) throw new InvalidDataException("DISPATCH package verification failed.");
     }
-    internal static async Task Install(string folder,IProgress<BlackOpsIIInstaller.InstallProgress> progress,CancellationToken token) {
-        ValidateGame(folder);
-        if(Ready(folder)) {Report(progress,"DISPATCH is ready",1,PackageSize);return;}
+    internal static async Task Install(string folder,IProgress<BlackOpsIIInstaller.InstallProgress> progress,CancellationToken token,string gameId="bf1") {
+        ValidateGame(folder,gameId);
+        if(Ready(folder,gameId)) {Report(progress,"DISPATCH is ready",1,PackageSize);return;}
         string client=BootstrapPath(folder),root=Path.GetDirectoryName(client);
         XDefiantInstaller.SafePath(root,"Dispatch.exe");
         Directory.CreateDirectory(root);
         using(var gate=new FileStream(Path.Combine(root,"install.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)) {
-            if(Ready(folder)) {Report(progress,"DISPATCH is ready",1,PackageSize);return;}
+            if(Ready(folder,gameId)) {Report(progress,"DISPATCH is ready",1,PackageSize);return;}
             string part=client+".part";XDefiantInstaller.SafePath(root,"Dispatch.exe.part");
             using(var http=new HttpClient {Timeout=TimeSpan.FromMinutes(3)})
             using(var response=await http.GetAsync(PackageUrl,HttpCompletionOption.ResponseHeadersRead,token)) {
@@ -68,25 +68,25 @@ partial class Launcher {
     const string Battlefield1DownloadUrl="https://www.ea.com/games/battlefield/battlefield-1";
     void ShowMarneSetup(CatalogGame game) {
         bool download;
-        using(var dialog=CatalogDialog("Setup Battlefield 1",520,350)) {
+        using(var dialog=CatalogDialog("Setup "+game.Title,520,350)) {
             var options=new System.Collections.Generic.List<RadioButton>();
-            var existing=CatalogChoice(dialog,"I already have the game installed","Link Battlefield 1 and install MARNE / DISPATCH.",66,true,options);options.Add(existing);existing.Checked=true;
-            var source=CatalogChoice(dialog,"Download the game","Open Battlefield 1 on EA to install the base game.",142,!Offline,options);options.Add(source);
-            var note=Copy("DISPATCH opens after setup. Select MARNE, confirm the game folder, and install its files when prompted. A licensed copy of Battlefield 1 is required.",9,Muted);
+            var existing=CatalogChoice(dialog,"I already have the game installed","Link "+game.Title+" and install MARNE / DISPATCH.",66,true,options);options.Add(existing);existing.Checked=true;
+            var source=CatalogChoice(dialog,"Download the game","Open "+game.Title+" on EA to install the base game.",142,!Offline,options);options.Add(source);
+            var note=Copy("DISPATCH opens after setup. Select MARNE, confirm the game folder, and install its files when prompted. A licensed copy of the selected game is required.",9,Muted);
             note.AutoSize=false;note.SetBounds(24,218,470,55);dialog.Controls.Add(note);
             CatalogDialogButtons(dialog,"Continue");if(dialog.ShowDialog(this)!=DialogResult.OK) return;download=source.Checked;
         }
-        if(download) {OpenTarget(Battlefield1DownloadUrl);return;}
+        if(download) {OpenTarget(game.Id=="bfv"?BattlefieldVDownloadUrl:Battlefield1DownloadUrl);return;}
         try {
-            string folder=SelectWindowsInstallFolder(this,"Select Battlefield 1 (containing bf1.exe)",CatalogFolder(game));if(folder==null) return;
-            MarneInstaller.ValidateGame(folder);
-            if(MarneInstaller.Ready(folder)) {StoreGamePlacement(game,folder,0);ShowPage();StartMarne(game);}
+            string folder=SelectWindowsInstallFolder(this,"Select "+game.Title+" (containing "+game.Executables[0]+")",CatalogFolder(game));if(folder==null) return;
+            MarneInstaller.ValidateGame(folder,game.Id);
+            if(MarneInstaller.Ready(folder,game.Id)) {StoreGamePlacement(game,folder,0);ShowPage();StartMarne(game);}
             else if(Offline) Error("Connect to install MARNE / DISPATCH.",null);
             else StartCatalogDownload(game,folder,new string[0],true);
-        } catch(Exception ex) {Error("Could not set up Battlefield 1.",ex);}
+        } catch(Exception ex) {Error("Could not set up "+game.Title+".",ex);}
     }
     void StartMarne(CatalogGame game) {
-        try {var start=MarneInstaller.StartInfo(CatalogFolder(game));OpenTarget(start.FileName);}
+        try {var start=MarneInstaller.StartInfo(CatalogFolder(game),game.Id);OpenTarget(start.FileName);}
         catch(Exception ex) {Error("Could not open MARNE / DISPATCH.",ex);}
     }
 }

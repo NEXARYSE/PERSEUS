@@ -38,11 +38,11 @@ partial class Launcher {
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
         public bool BattleCat { get { return Id == "xdefiant"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && Id != "bf3" && Id != "bf4" && Id != "bf1" && !BattleCat; } }
+        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && Id != "bf3" && Id != "bf4" && Id != "bf1" && Id != "bfv" && !BattleCat; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
-                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" || Id == "bf3" || Id == "bf4" || BattleCat ? ".png" : ".jpg"));
+                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" || Id == "bf3" || Id == "bf4" || Id == "bfv" || BattleCat ? ".png" : ".jpg"));
                 return cover;
             }
         }
@@ -85,6 +85,7 @@ partial class Launcher {
         new CatalogGame("ww2","World War II","s2_sp64_ship.exe|s2_mp64_ship.exe|s2_mp64_ship.exe",
             "s2x","s2x.exe|s2x.exe|s2x.exe","sp|mp|mp","-singleplayer|-multiplayer|-zombies +zombiesMode 1","-noupdate"),
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
+        new CatalogGame("bfv","Battlefield V","bfv.exe"),
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe",requiredComponents:"hmw"),
         new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
         new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe"),
@@ -130,7 +131,7 @@ partial class Launcher {
         if (game.BattleCat) return BattleCatInstaller.Ready(CatalogFolder(game));
         if (game.Id == "bf3") return VeniceUnleashedInstaller.Ready(CatalogFolder(game));
         if (game.Id == "bf4") return WarsawRevampedInstaller.Ready(CatalogFolder(game));
-        if (game.Id == "bf1") return MarneInstaller.Ready(CatalogFolder(game));
+        if (game.Id == "bf1" || game.Id == "bfv") return MarneInstaller.Ready(CatalogFolder(game),game.Id);
         if (game.Id == "vanguard") return false;
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
@@ -151,13 +152,13 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
+        button.Enabled = game.Id == "bfv" || ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -165,6 +166,7 @@ partial class Launcher {
     }
 
     void CatalogActivate(CatalogGame game) {
+
         if (CatalogDownloadId == game.Id) return;
         if (!CatalogReady(game)) { ShowCatalogSetup(game); return; }
         if (game.WorldWarII) { StartCatalogMode(game,1); return; }
@@ -199,7 +201,7 @@ partial class Launcher {
     async void StartCatalogMode(CatalogGame game,int mode) {
         if (game.Id == "bf3") {StartVenice(game);return;}
         if (game.Id == "bf4") {StartWarsaw(game);return;}
-        if (game.Id == "bf1") {StartMarne(game);return;}
+        if (game.Id == "bf1" || game.Id == "bfv") {StartMarne(game);return;}
         if (game.ColdWar) { Play(); return; }
         string folder = CatalogFolder(game);
         if (game.BattleCat) {
@@ -345,10 +347,12 @@ partial class Launcher {
         return next;
     }
 
+    const string BattlefieldVDownloadUrl = "https://www.ea.com/games/battlefield/battlefield-5";
     void ShowCatalogSetup(CatalogGame game) {
+
         if (game.Id == "bf3") {ShowVeniceSetup(game);return;}
         if (game.Id == "bf4") {ShowWarsawSetup(game);return;}
-        if (game.Id == "bf1") {ShowMarneSetup(game);return;}
+        if (game.Id == "bf1" || game.Id == "bfv") {ShowMarneSetup(game);return;}
         if (game.BattleCat) { ShowBattleCatInstall(game); return; }
         bool downloadSelected;
         using (var dialog = CatalogDialog(T("Setup") + " " + game.Title,520,292)) {
@@ -640,10 +644,10 @@ partial class Launcher {
                         CatalogDownloadStatus.Text = String.Format(InterfaceCulture,"{0}  ·  {1:N0}/{2:N0}  ·  {3} / {4}  ·  {5}/s  ·  {6}",
                             game.Title,value.ReadyFiles,value.TotalFiles,TransferSize(value.ReadyBytes),TransferSize(value.TotalBytes),
                             TransferSize(speed),value.Path);
-                        if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1") CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
+                        if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" || game.Id == "bfv") CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
                     });
                     try {
-                        if (game.Id == "bf1") await MarneInstaller.Install(destination,progress,transfer.Token);
+                        if (game.Id == "bf1" || game.Id == "bfv") await MarneInstaller.Install(destination,progress,transfer.Token,game.Id);
                         else if (game.Id == "bf4") await WarsawRevampedInstaller.Install(destination,progress,transfer.Token);
                         else if (game.Id == "bf3") await VeniceUnleashedInstaller.Install(destination,progress,transfer.Token);
                         else if (game.BattleCat) await XDefiantInstaller.Install(destination,progress,transfer.Token);
@@ -671,7 +675,7 @@ partial class Launcher {
                 if (game.BattleCat) BattleCatInstaller.ConfigureServer(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BattleCat"),Data.PlayerName);
                 if (game.WorldWarII) WorldWarIIReloaded.Prepare(destination);
                 StoreGamePlacement(game,destination,null);
-                if (game.Id == "bf1") StartMarne(game);
+                if (game.Id == "bf1" || game.Id == "bfv") StartMarne(game);
                 CatalogDownloadMeter.Fraction = 1;
                 CatalogDownloadMeter.Invalidate();
                 CatalogDownloadPercent.Text = "100%";
@@ -1000,6 +1004,7 @@ partial class Launcher {
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Play the reimagined Modern Warfare campaign, then join multiplayer or Special Ops.";
             case "vanguard": return "Fight across World War II in the campaign, then play Multiplayer or Zombies.";
+            case "bfv": return "Fight across World War II in the campaign, or join community multiplayer through MARNE.";
             case "bf1": return "Fight across World War I in the campaign, or join community multiplayer through MARNE.";
             case "bf4": return "Play Battlefield 4 on community servers through Warsaw Revamped, with support for custom mods and AI soldiers.";
             case "bf3": return "Play the campaign, then fight across large-scale multiplayer maps with infantry, vehicles, and aircraft.";
@@ -1017,7 +1022,7 @@ partial class Launcher {
                 : T(entry.DirectDownload || entry.BattleCat ? "Select an existing installation or download the game."
                     : "Select the folder where the game is installed.");
             var action = Action(entry.DirectDownload || entry.WorldWarII || entry.BattleCat ? "Setup" : "Link installed game",
-                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII || entry.BattleCat || entry.Id == "bf3" || entry.Id == "bf4" || entry.Id == "bf1");
+                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII || entry.BattleCat || entry.Id == "bf3" || entry.Id == "bf4" || entry.Id == "bf1" || entry.Id == "bfv");
             var description = SettingRow(setup,entry.Title,detail,action);
             if (entry.ColdWar) GameLinkText = description;
         }
