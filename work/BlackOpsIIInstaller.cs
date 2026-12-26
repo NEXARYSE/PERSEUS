@@ -16,6 +16,7 @@ using System.Web.Script.Serialization;
 sealed class BlackOpsIIInstaller {
     const int TransferCount = 4;
     const long RangeChunkSize = 8 * 1024 * 1024;
+    internal const string ProjectBO4Revision = "01c9a64a1698d1b20557a5338654d613e840c49c";
     const string WorldWarIIFallback = "https://github.com/NEXARYSE/PERSEUS/releases/download/wwii-mp-file-d99af4b9/common_mp.ff";
     const string WorldWarIIFallbackSha256 = "7F1053AAB40CA5E2FF31715D2F86B0B4BD6D9E37BB99D2D5D9DF8CCC56B2B869";
     static readonly TimeSpan TransferIdleTimeout = TimeSpan.FromSeconds(90);
@@ -442,8 +443,11 @@ sealed class BlackOpsIIInstaller {
         string encoded = String.Join("/",file.Path.Split('/').Select(Uri.EscapeDataString));
         var mirrors = file.ClientFile ? ClientMirrors
             : file.Source == "ww2_game_files/" ? WorldWarIIMirrors : GameMirrors;
-        foreach (var mirror in mirrors)
-            yield return mirror + file.Source + encoded + "?" + file.Hash;
+        foreach (var mirror in mirrors) {
+            string origin = file.ClientFile && file.Source == "project-bo4/"
+                ? mirror.Replace("/main/","/" + ProjectBO4Revision + "/") : mirror;
+            yield return origin + file.Source + encoded + "?" + file.Hash;
+        }
         if (!file.ClientFile && file.Source == "ww2_game_files/" && file.Path == "common_mp.ff" &&
             file.Size == 815974520 && file.Hash == "D99AF4B9007140EF")
             yield return WorldWarIIFallback;
