@@ -23,6 +23,10 @@ partial class Launcher {
 
     void AddPlayerBadges(Panel card,CatalogGame game) {
         card.Tag = game.Id;
+        if (game.Id == "bf3") {
+            card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"VU combined players and servers") {BackColor=Color.FromArgb(29,30,28)});
+            UpdateVeniceBadges(card);return;
+        }
         if (game.Id == "killzone3") {
             card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"PS Rewired players") {BackColor=Color.FromArgb(29,30,28)});
             UpdateKillzoneBadge(card); return;
@@ -45,6 +49,7 @@ partial class Launcher {
     void UpdatePlayerBadges(Panel card) {
         if (Equals(card.Tag,"xdefiant")) {UpdateBattleCatBadge(card);return;}
         if (Equals(card.Tag,"killzone3")) {UpdateKillzoneBadge(card);return;}
+        if (Equals(card.Tag,"bf3")) {UpdateVeniceBadges(card);return;}
         string serviceId;
         if (!PublicGameIds.TryGetValue((string)card.Tag,out serviceId)) return;
         long servers,launcher;
@@ -86,6 +91,7 @@ partial class Launcher {
         try {
             var battleCatRefresh = RefreshBattleCatCount();
             var killzoneRefresh = RefreshKillzoneCount();
+            var veniceRefresh = RefreshVeniceCount();
             var results = await Task.WhenAll(FetchPublicCounts("servers","/v1/player-counts",true),
                 FetchPublicCounts("social","/v1/stats",false));
             if (results[0] != null) ServerCounts = results[0];
@@ -98,6 +104,7 @@ partial class Launcher {
             catch (FormatException) { ServerCounts.Remove("s2x"); }
             await battleCatRefresh;
             await killzoneRefresh;
+            await veniceRefresh;
             if (IsDisposed || Offline) return;
             if (RenderedPage == "Servers" && ServerGame == null) RefreshServerOverview();
             if (RenderedPage != "Library") return;
