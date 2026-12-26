@@ -1,6 +1,6 @@
 # XDefiant / BattleCat integration — PERSEUS 1.0.42
 
-XDefiant appears immediately to the right of HorizonMW. The library cover, featured logo/background and installed sidebar icon are the four supplied images, embedded unchanged.
+XDefiant appears immediately to the right of Vanguard (updated for PERSEUS 1.0.44). The library cover, featured logo/background and installed sidebar icon are the four supplied images, embedded unchanged.
 
 ## Install and Play
 

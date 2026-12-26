@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.43";
+    public const string Version = "1.0.44";
 }
 
 public class LauncherData {
@@ -216,7 +216,7 @@ partial class Launcher : Form {
                 var covers = libraryGrid.Controls.OfType<WallpaperPanel>().ToArray();
                 Func<string,WallpaperPanel> coverById = id => covers.Single(cover => Equals(cover.Tag,id));
                 if (!covers.Select(cover => (string)cover.Tag).SequenceEqual(new[] {
-                    "cod1","coduo","cod2","cod4","waw","mw2r","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","ww2","bo4","hmw","xdefiant","mw2019","cw","vanguard"
+                    "cod1","coduo","cod2","cod4","waw","mw2r","mw2","bo1","killzone3","mw3","bo2","ghosts","aw","bo3","iw","mwr","ww2","bo4","hmw","mw2019","cw","vanguard","xdefiant"
                 }) || covers[0].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     coverById("bo2").Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     coverById("mw2019").Controls.OfType<Button>().First().Enabled ||
@@ -237,7 +237,7 @@ partial class Launcher : Form {
                     BlackOpsIIInstaller.GetSize("bo2",new[] {"t6"},new[] {"sp","dlc"}) <= BlackOpsIIInstaller.GetSize("bo2",new[] {"t6"},new string[0]))
                     Environment.Exit(101);
                 var allTab = probe.Pages.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<LauncherButton>().First();
-                if (covers.Take(14).Select(cover => cover.Controls.OfType<LauncherButton>().Single())
+                if (covers.Where(cover => !Equals(cover.Tag,"killzone3")).Take(14).Select(cover => cover.Controls.OfType<LauncherButton>().Single())
                     .Any(button => !button.Enabled || !button.Primary || button.BackColor != allTab.BackColor))
                     Environment.Exit(120);
                 foreach (var game in LauncherCatalog.Where(entry => entry.DirectDownload))

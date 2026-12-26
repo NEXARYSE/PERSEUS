@@ -38,11 +38,11 @@ partial class Launcher {
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
         public bool BattleCat { get { return Id == "xdefiant"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && !BattleCat; } }
+        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && Id != "killzone3" && !BattleCat; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
-                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" || BattleCat ? ".png" : ".jpg"));
+                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" || Id == "killzone3" || BattleCat ? ".png" : ".jpg"));
                 return cover;
             }
         }
@@ -67,6 +67,7 @@ partial class Launcher {
             defaultArguments:"-singleplayer +set cg_auto_update 0"),
         new CatalogGame("mw2","Modern Warfare 2","iw4sp.exe|iw4mp.exe","iw4x","alterware-launcher.exe|iw4x.exe"),
         new CatalogGame("bo1","Black Ops","BlackOps.exe|BlackOpsMP.exe|BlackOps.exe","alt-launchers","plutonium.exe|plutonium.exe|plutonium.exe"),
+        new CatalogGame("killzone3","Killzone 3","PS3_GAME/USRDIR/EBOOT.BIN"),
         new CatalogGame("mw3","Modern Warfare 3","iw5sp.exe|iw5mp.exe","alt-launchers","alterware-launcher.exe|plutonium.exe"),
         new CatalogGame("bo2","Black Ops II","t6sp.exe|t6mp.exe|t6zm.exe","t6","T6SP-Mod.exe|plutonium.exe|plutonium.exe"),
         new CatalogGame("ghosts","Ghosts","iw6sp64_ship.exe|iw6mp64_ship.exe","iw6x","iw6x.exe|iw6x.exe",
@@ -83,10 +84,10 @@ partial class Launcher {
             "s2x","s2x.exe|s2x.exe|s2x.exe","sp|mp|mp","-singleplayer|-multiplayer|-zombies +zombiesMode 1","-noupdate"),
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe",requiredComponents:"hmw"),
-        new CatalogGame("xdefiant","XDefiant","XDefiant.exe","battlecat","BattleCatLauncher.exe"),
         new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
         new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe"),
-        new CatalogGame("vanguard","Call of Duty: Vanguard","Vanguard.exe")
+        new CatalogGame("vanguard","Call of Duty: Vanguard","Vanguard.exe"),
+        new CatalogGame("xdefiant","XDefiant","XDefiant.exe","battlecat","BattleCatLauncher.exe")
     };
     static readonly string[] CatalogModes = { "Singleplayer","Multiplayer","Zombies","Survival" };
     static readonly string[] CatalogModeDetails = { "Play the campaign","Play online with others","Play Zombies","Play Survival" };
@@ -126,7 +127,7 @@ partial class Launcher {
     bool CatalogModeReady(CatalogGame game,int mode) {
         if (game.ColdWar) return LinkedGame;
         if (game.BattleCat) return BattleCatInstaller.Ready(CatalogFolder(game));
-        if (game.Id == "vanguard") return false;
+        if (game.Id == "vanguard" || game.Id == "killzone3") return false;
         string folder = CatalogFolder(game);
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
         // A missing client can be repaired on Play; it must not hide a saved
@@ -978,10 +979,11 @@ partial class Launcher {
             case "mw2r": return "Experience the Modern Warfare 2 campaign remastered with H2-Mod.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
-            case "mw2019": return "Play the reimagined Modern Warfare campaign, multiplayer, and Special Ops from your linked installation.";
-            case "vanguard": return "Follow the origins of Task Force One in a World War II campaign, and explore Multiplayer and Zombies.";
-            case "xdefiant": return "Download XDefiant Season 3 and set up BattleCat, then sign in with Discord and join community servers.";
-            default: return "Investigate a Cold War conspiracy in the campaign, then jump into multiplayer or Zombies from your linked installation.";
+            case "mw2019": return "Play the reimagined Modern Warfare campaign, then join multiplayer or Special Ops.";
+            case "vanguard": return "Fight across World War II in the campaign, then play Multiplayer or Zombies.";
+            case "killzone3": return "Battle the Helghast in the campaign, then play multiplayer or Botzone.";
+            case "xdefiant": return "Play fast-paced, faction-based multiplayer on community servers with BattleCat.";
+            default: return "Uncover a Cold War conspiracy in the campaign, then play multiplayer or Zombies.";
         }
     }
 

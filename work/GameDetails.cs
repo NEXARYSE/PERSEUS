@@ -33,7 +33,7 @@ partial class Launcher {
             var row = new Panel { Height = 45, Dock = DockStyle.Top,
                 BackColor = Page == "Game" && DetailGame == game ? TileColor : Card, Cursor = Cursors.Hand,
                 AccessibleName = game.Title };
-            var icon = new PictureBox { Location = new Point(4,5), Size = new Size(36,35), Image = game.BattleCat ? game.SidebarIcon : game.Cover,
+            var icon = new PictureBox { Location = new Point(4,5), Size = new Size(36,35), Image = game.BattleCat || game.Id == "killzone3" ? game.SidebarIcon : game.Cover,
                 SizeMode = PictureBoxSizeMode.Zoom, Cursor = Cursors.Hand };
             var title = Copy(game.Title,9,Ink,true);
             title.Location = new Point(47,12);
