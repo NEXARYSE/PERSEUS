@@ -110,14 +110,25 @@ static class Killzone3Setup {
 }
 
 partial class Launcher {
+    string KillzoneDownloadEmulator;
     void ShowKillzone3Setup(CatalogGame game) {
+        bool download;
         using(var dialog=CatalogDialog("Setup Killzone 3",520,292)) {
             var options=new System.Collections.Generic.List<RadioButton>();
             var existing=CatalogChoice(dialog,"I already have the game installed","Link your Killzone 3 BCUS98234 ISO or game folder.",66,true,options); options.Add(existing); existing.Checked=true;
-            options.Add(CatalogChoice(dialog,"Download the game","A direct download source is unavailable.",142,false,options));
+            var downloadOption=CatalogChoice(dialog,"Download the game","Download and install through PERSEUS.",142,!Offline && CatalogDownload==null,options); options.Add(downloadOption);
             CatalogDialogButtons(dialog,"Continue"); if(dialog.ShowDialog(this)!=DialogResult.OK) return;
+            download=downloadOption.Checked;
         }
         try {
+            if(download) {
+                using(var picker=new OpenFileDialog {Title="Select RPCS3 with PS3 firmware installed",Filter="RPCS3|rpcs3.exe",CheckFileExists=true}) {
+                    if(picker.ShowDialog(this)!=DialogResult.OK) return; KillzoneDownloadEmulator=picker.FileName;
+                }
+                if(Process.GetProcessesByName("rpcs3").Length!=0) throw new IOException("Close RPCS3 before installing Killzone 3.");
+                if(!File.Exists(Path.Combine(Path.GetDirectoryName(KillzoneDownloadEmulator),"dev_flash/vsh/module/vsh.self"))) throw new IOException("Install PS3 firmware in RPCS3 first.");
+                ShowCatalogInstallOptions(game); return;
+            }
             string path;
             using(var picker=new OpenFileDialog {Title="Select Killzone 3 ISO, or PARAM.SFO inside PS3_GAME",Filter="Killzone game|*.iso;PARAM.SFO",CheckFileExists=true}) {
                 if(picker.ShowDialog(this)!=DialogResult.OK) return; path=picker.FileName;

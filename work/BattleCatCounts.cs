@@ -10,7 +10,11 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 partial class Launcher {
-    const string BattleCatStatusUrl = "https://45.94.31.65/revival/v1/server";
+    const string BattleCatStatusUrl = "https://185.246.152.87/revival/v1/server";
+    const string BattleCatCountSource = BattleCatStatusUrl + "|" + PerseusStatusUrl;
+    static long? CombineBattleCatCounts(long?[] counts) {
+        return counts != null && counts.Length==2 && counts.All(count=>count.HasValue) ? (long?)counts.Sum(count=>count.Value) : null;
+    }
     long? BattleCatPlayers;
     DateTimeOffset BattleCatCountChecked;
     bool BattleCatCountLive, BattleCatCacheLoaded;
@@ -32,7 +36,7 @@ partial class Launcher {
         try {
             var data=new JavaScriptSerializer {MaxJsonLength=4096}.DeserializeObject(json) as Dictionary<string,object>;
             object value,date,source;
-            if(data==null || !data.TryGetValue("source",out source) || (source as string)!=BattleCatStatusUrl ||
+            if(data==null || !data.TryGetValue("source",out source) || (source as string)!=BattleCatCountSource ||
                 !data.TryGetValue("count",out value) || (!(value is int) && !(value is long)) ||
                 !data.TryGetValue("checkedAt",out date) || !(date is string) ||
                 !DateTimeOffset.TryParse((string)date,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out checkedAt)) return false;
@@ -52,16 +56,18 @@ partial class Launcher {
     async Task RefreshBattleCatCount() {
         LoadBattleCatCount();
         try {
-            using(var response=await BattleCatStatusClient.GetAsync(BattleCatStatusUrl)) {
-                response.EnsureSuccessStatusCode();
-                long value=ReadBattleCatPlayers(await response.Content.ReadAsStringAsync());
+            {
+                var counts=await Task.WhenAll(FetchBattleCatCount(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatCount(PerseusStatusUrl,PerseusStatusPin));
+                long? combined=CombineBattleCatCounts(counts);
+                if(!combined.HasValue) {BattleCatCountLive=false; return;}
+                long value=combined.Value;
                 BattleCatPlayers=value; BattleCatCountChecked=DateTimeOffset.UtcNow; BattleCatCountLive=true;
                 try {
                     Directory.CreateDirectory(Folder);
                     string path=Path.Combine(Folder,"battlecat-count.json"),temporary=path+"."+Guid.NewGuid().ToString("N");
                     try {
                         File.WriteAllText(temporary,new JavaScriptSerializer().Serialize(new Dictionary<string,object> {
-                            {"source",BattleCatStatusUrl},{"count",value},{"checkedAt",BattleCatCountChecked.ToString("O",CultureInfo.InvariantCulture)}
+                            {"source",BattleCatCountSource},{"count",value},{"checkedAt",BattleCatCountChecked.ToString("O",CultureInfo.InvariantCulture)}
                         }));
                         if(File.Exists(path)) File.Replace(temporary,path,null); else File.Move(temporary,path);
                     } finally {if(File.Exists(temporary)) File.Delete(temporary);}
@@ -76,10 +82,10 @@ partial class Launcher {
         if(BattleCatPlayers.HasValue) {
             bool stale=!BattleCatCountLive || Offline || DateTimeOffset.UtcNow-BattleCatCountChecked>TimeSpan.FromSeconds(90);
             badge.SetCount(BattleCatPlayers.Value,InterfaceCulture,stale);
-            NavigationHints.SetToolTip(badge,"Official BattleCat server players · "+BattleCatPlayers.Value+
+            NavigationHints.SetToolTip(badge,"BattleCat Official + PERSEUS OFFICIAL players · "+BattleCatPlayers.Value+
                 (stale?" · last verified "+BattleCatCountChecked.ToLocalTime().ToString("g",InterfaceCulture):" · live"));
         } else {
-            badge.SetUnavailable(); NavigationHints.SetToolTip(badge,"Official BattleCat server player count unavailable: no verified response yet.");
+            badge.SetUnavailable(); NavigationHints.SetToolTip(badge,"BattleCat Official + PERSEUS OFFICIAL player count unavailable: no verified response yet.");
         }
         badge.Location=new Point(11,10);badge.Visible=true;
     }

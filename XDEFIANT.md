@@ -1,5 +1,9 @@
 # XDefiant / BattleCat integration — PERSEUS 1.0.42
 
+Version 1.0.46 update: fresh setups now add BattleCat Official at `https://185.246.152.87` alongside PERSEUS OFFICIAL at `https://108.175.1.244`. The local user's old `45.94.31.65` entry was removed from their saved settings, preserving the new server identity and selection. Existing users' unrelated/custom entries and identities are not automatically transferred between addresses.
+
+The XDefiant badge now displays one combined count from both public `/revival/v1/server` endpoints. Each HTTPS request validates the exact previously trusted public certificate SPKI pin and its validity dates; no global certificate-validation override is used. Both counts must be obtained before replacing the displayed aggregate. If either fails, the previous combined count remains marked stale; absent any verified aggregate the badge shows unavailable. Live checks passed for both endpoints (42 + 0 at the time of validation). The source-bound cache and 30-second refresh remain. `work/test-live-counts.ps1 -Live` checks parsers, certificate pins, new setup defaults and actual endpoints.
+
 XDefiant appears immediately to the right of Vanguard (updated for PERSEUS 1.0.44). The library cover, featured logo/background and installed sidebar icon are the four supplied images, embedded unchanged.
 
 ## Install and Play

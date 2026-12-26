@@ -25,3 +25,18 @@ $rejected=$false
 try { Invoke-SetupMethod 'Register' @("BCUS98234: old`nBCUS98234: duplicate`n",$game) | Out-Null } catch {$rejected=$true}
 Assert $rejected 'Ambiguous duplicate entry was accepted'
 Write-Output 'Killzone registration: preserves other games, quotes paths, rejects ambiguous input, enables recursive scanning, and is idempotent.'
+$installer=$assembly.GetType('Killzone3Installer',$true)
+$select=$installer.GetMethod('SelectIso',[Reflection.BindingFlags]'Static,NonPublic')
+$stage=[string](Join-Path ([IO.Path]::GetTempPath()) ('perseus-kz-test-'+[Guid]::NewGuid().ToString('N')))
+$arguments=New-Object object[] 2
+$arguments[0]=[string[]]@('own-copy.iso',"Vimm's Lair.txt")
+$arguments[1]=$stage
+$result=$select.Invoke($null,$arguments)
+Assert ($result -eq 'own-copy.iso') 'Single ISO archive layout was rejected'
+foreach($entries in @(@('../escape.iso'),@('one.iso','two.iso'),@('C:/escape.iso'))) {
+    $rejected=$false
+    $arguments[0]=[string[]]$entries
+    try {$select.Invoke($null,$arguments) | Out-Null} catch {$rejected=$true}
+    Assert $rejected 'Unsafe or ambiguous archive layout was accepted'
+}
+Write-Output 'Killzone download: single ISO selection and traversal/duplicate archive rejection passed.'

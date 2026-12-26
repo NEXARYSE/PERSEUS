@@ -485,7 +485,9 @@ partial class Launcher {
 
 
     Form CreateInstallOptions(CatalogGame game,out Func<string> destination,out Func<string[]> selectedComponents) {
-        var available = game.BattleCat ? new[] {
+        var available = game.Id == "killzone3" ? new[] {
+            new BlackOpsIIInstaller.InstallComponent { Id="base",Label="Base Game (Killzone 3 BCUS98234)",Required=true,Visible=true,Size=Killzone3Installer.ArchiveSize }
+        } : game.BattleCat ? new[] {
             new BlackOpsIIInstaller.InstallComponent { Id="base",Label="Base Game (XDefiant Season 3)",Required=true,Visible=true,Size=XDefiantInstaller.ArchiveSize },
             new BlackOpsIIInstaller.InstallComponent { Id="battlecat",Label="BattleCat Client",Required=true,Visible=true,Size=BattleCatInstaller.PackageSize }
         } : BlackOpsIIInstaller.GetComponents(game.Id).Where(component => component.Visible).ToArray();
@@ -508,7 +510,8 @@ partial class Launcher {
             string selected = folder.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
             string name = game.Title.Replace(":","");
             bool existingHorizonBase = (game.Horizon && File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) ||
-                (game.BattleCat && File.Exists(Path.Combine(folder,"XDefiant.exe")));
+                (game.BattleCat && File.Exists(Path.Combine(folder,"XDefiant.exe"))) ||
+                (game.Id == "killzone3" && Killzone3Installer.FindGame(folder)!=null);
             path.Text = existingHorizonBase || String.Equals(Path.GetFileName(selected),name,StringComparison.OrdinalIgnoreCase)
                 ? folder : Path.Combine(folder,name);
         },true);
@@ -524,7 +527,7 @@ partial class Launcher {
             var row = new Panel { BackColor = TileColor, Location = new Point(9,8+choices.Count*42), Size = new Size(454,39) };
             var choice = new InstallComponentChoice(Accent,Ink,component.Required ? T("Required").ToUpperInvariant() : null) {
                 Text = T(component.Label) + (unavailable ? " · " + T("Unavailable") : ""), Tag = component.Id, Font = NavFont,
-                FitTitle = game.Horizon || game.BattleCat,
+                FitTitle = game.Horizon || game.BattleCat || game.Id == "killzone3",
                 AccessibleName = T(component.Label) + (component.Required ? " · " + T("Required") : ""),
                 Checked = !unavailable && (component.Required || component.DefaultEnabled || BlackOpsIIInstaller.IsInstalled(path.Text,component.Id)),
                 Enabled = !component.Required && !unavailable, Bounds = new Rectangle(9,0,341,39), BackColor = TileColor
@@ -547,7 +550,8 @@ partial class Launcher {
             using (var separator = new Pen(BorderColor)) e.Graphics.DrawLine(separator,16,46,info.Width-17,46);
         };
         Action updateEstimate = delegate {
-            long size = game.BattleCat ? XDefiantInstaller.DownloadSize(path.Text) : BlackOpsIIInstaller.GetSize(game.Id,game.Clients,selection());
+            long size = game.Id == "killzone3" ? (Killzone3Installer.FindGame(path.Text)==null ? Killzone3Installer.ArchiveSize : 0)
+                : game.BattleCat ? XDefiantInstaller.DownloadSize(path.Text) : BlackOpsIIInstaller.GetSize(game.Id,game.Clients,selection());
             if (game.BattleCat) foreach (Control row in components.Controls) {
                 var baseSize = row.Controls.OfType<Label>().FirstOrDefault(label => Equals(label.Tag,"base"));
                 if (baseSize != null) baseSize.Text = XDefiantInstaller.HasGame(path.Text) ? "Installed" : InstallSize(XDefiantInstaller.ArchiveSize);
@@ -628,10 +632,11 @@ partial class Launcher {
                         CatalogDownloadStatus.Text = String.Format(InterfaceCulture,"{0}  ·  {1:N0}/{2:N0}  ·  {3} / {4}  ·  {5}/s  ·  {6}",
                             game.Title,value.ReadyFiles,value.TotalFiles,TransferSize(value.ReadyBytes),TransferSize(value.TotalBytes),
                             TransferSize(speed),value.Path);
-                        if (game.BattleCat) CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
+                        if (game.BattleCat || game.Id == "killzone3") CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
                     });
                     try {
-                        if (game.BattleCat) await XDefiantInstaller.Install(destination,progress,transfer.Token);
+                        if (game.Id == "killzone3") await Killzone3Installer.Install(destination,KillzoneDownloadEmulator,progress,transfer.Token);
+                        else if (game.BattleCat) await XDefiantInstaller.Install(destination,progress,transfer.Token);
                         else await BlackOpsIIInstaller.Install(destination,game.Id,game.Clients,components,progress,transfer.Token,clientsOnly);
                         break;
                     } catch (OperationCanceledException) {

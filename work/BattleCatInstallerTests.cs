@@ -76,7 +76,7 @@ static class BattleCatInstallerTests {
             BattleCatInstaller.ConfigureServer(config,"changed"); data=serializer.Deserialize<Dictionary<string,object>>(File.ReadAllText(settings));
             Check(((System.Collections.IList)data["servers"]).Count==3 && (string)data["selected"]=="https://custom.example","custom server and selection preserved");
             Check((string)data["playerName"]=="Existing" && (bool)data["allowHosting"] && (int)data["extra"]==42,"existing settings and unknown fields preserved");
-            File.WriteAllText(settings,"{\"servers\":[{\"name\":\"BattleCat Official\",\"address\":\"https://45.94.31.65\",\"identity\":{\"key\":\"preserve\"}}],\"selected\":\"https://45.94.31.65\"}");
+            File.WriteAllText(settings,"{\"servers\":[{\"name\":\"BattleCat Official\",\"address\":\"https://185.246.152.87\",\"identity\":{\"key\":\"preserve\"}}],\"selected\":\"https://185.246.152.87\"}");
             BattleCatInstaller.ConfigureServer(config,"changed"); data=serializer.Deserialize<Dictionary<string,object>>(File.ReadAllText(settings));
             var migrated=((System.Collections.IList)data["servers"]).Cast<Dictionary<string,object>>().ToArray();
             Check(migrated.Length==2 && (string)data["selected"]==BattleCatInstaller.BattleCatServer &&

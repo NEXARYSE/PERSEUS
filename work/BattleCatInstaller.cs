@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 
 static class BattleCatInstaller {
     internal const string PerseusServer = "https://108.175.1.244";
-    internal const string BattleCatServer = "https://45.94.31.65";
+    internal const string BattleCatServer = "https://185.246.152.87";
     internal const string PackageUrl = "https://github.com/BattleCat-Team/BattleCat-Assets/releases/download/base_release/BattleCat-Client.zip";
     internal const string PackageHash = "6BDCAA5530929F41A57ECD9E80DB9D09CD801938C60182E3C4352AE3DEF38B9C";
     internal const long PackageSize = 10855347, InstalledSize = 20444937;

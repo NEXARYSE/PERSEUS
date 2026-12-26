@@ -43,10 +43,10 @@ try {
   if(!$rejected){throw 'Invalid BattleCat count was accepted'}
  }
  $cacheReader=$type.GetMethod('ReadBattleCatCountCache',[Reflection.BindingFlags]'Static,NonPublic')
- $cacheJson=@{source='https://45.94.31.65/revival/v1/server';count=37;checkedAt=[DateTimeOffset]::UtcNow.AddMinutes(-2).ToString('O')}|ConvertTo-Json -Compress
+ $cacheJson=@{source='https://185.246.152.87/revival/v1/server|https://108.175.1.244/revival/v1/server';count=37;checkedAt=[DateTimeOffset]::UtcNow.AddMinutes(-2).ToString('O')}|ConvertTo-Json -Compress
  $cacheArgs=[object[]]@([string]$cacheJson,[DateTimeOffset]::UtcNow,[long]0,[DateTimeOffset]::MinValue)
  if(!$cacheReader.Invoke($null,$cacheArgs) -or $cacheArgs[2] -ne 37){throw 'Verified count cache could not be read'}
- $cacheArgs[0]=$cacheJson.Replace('https://45.94.31.65','https://wrong.example')
+ $cacheArgs[0]=$cacheJson.Replace('https://185.246.152.87','https://wrong.example')
  if($cacheReader.Invoke($null,$cacheArgs)){throw 'Count cache for another server accepted'}
  $card=New-Object Windows.Forms.Panel
  try {
