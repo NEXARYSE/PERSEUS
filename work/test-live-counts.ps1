@@ -41,6 +41,27 @@ $before=[IO.File]::ReadAllText($settingsPath)
 $config.Invoke($null,[object[]]@($directory,'Fixture player')) | Out-Null
 if([IO.File]::ReadAllText($settingsPath) -cne $before){throw 'Repeated default setup changed existing settings'}
 Write-Output 'PASS: New setups contain PERSEUS OFFICIAL and the new BattleCat address exactly once.'
+$fixture=@{servers=@(
+ @{name='BattleCat Official';address='https://45.94.31.65';identity=@{kind='key';key='old-host-identity'}},
+ @{name='BattleCat';address='https://185.246.152.87';identity=@{kind='key';key='new-host-identity'}},
+ @{name='My server';address='https://custom.example';preferP2p=$true}
+ );selected='https://45.94.31.65';playerName='Existing player';extra='preserve'}
+[IO.File]::WriteAllText($settingsPath,($fixture|ConvertTo-Json -Depth 10))
+$config.Invoke($null,[object[]]@($directory,'Ignored new name'))|Out-Null
+$migrated=Get-Content $settingsPath -Raw|ConvertFrom-Json
+if(@($migrated.servers).Count -ne 3 -or @($migrated.servers|Where-Object {$_.address -eq 'https://45.94.31.65'}).Count -ne 0){throw 'Retired endpoint was not removed'}
+$official=$migrated.servers|Where-Object {$_.address -eq 'https://185.246.152.87'}
+if($migrated.selected -ne $official.address -or $official.identity.key -ne 'new-host-identity' -or $migrated.playerName -ne 'Existing player' -or $migrated.extra -ne 'preserve'){throw 'Migration changed active server identity or unrelated preferences'}
+$before=[IO.File]::ReadAllText($settingsPath)
+$config.Invoke($null,[object[]]@($directory,'Ignored new name'))|Out-Null
+if([IO.File]::ReadAllText($settingsPath) -cne $before){throw 'Legacy migration was not idempotent'}
+$fixture=@{servers=@(@{name='Old official';address='https://45.94.31.65/';identity=@{key='must-not-transfer'}});selected='https://45.94.31.65/'}
+[IO.File]::WriteAllText($settingsPath,($fixture|ConvertTo-Json -Depth 10))
+$config.Invoke($null,[object[]]@($directory,'Fixture'))|Out-Null
+$migrated=Get-Content $settingsPath -Raw|ConvertFrom-Json
+$official=$migrated.servers|Where-Object {$_.address -eq 'https://185.246.152.87'}
+if(@($migrated.servers).Count -ne 2 -or $official.identity -or $migrated.selected -ne $official.address){throw 'Old-only setup copied the retired identity to a new host'}
+Write-Output 'PASS: Legacy endpoint removal, selection migration, current trust/custom preference preservation, no cross-host identity copying, and idempotence.'
 if($Live) {
  $fetch=$type.GetMethod('FetchBattleCatCount',$flags)
  foreach($pair in @(@{url='BattleCatStatusUrl';pin='OfficialStatusPin'},@{url='PerseusStatusUrl';pin='PerseusStatusPin'})) {

@@ -198,7 +198,12 @@ partial class Launcher {
         if (game.ColdWar) { Play(); return; }
         string folder = CatalogFolder(game);
         if (game.BattleCat) {
-            try { var start = BattleCatStartInfo(folder); OpenTarget(start.FileName,start.Arguments); }
+            try {
+                var start = BattleCatStartInfo(folder);
+                BattleCatInstaller.ConfigureServer(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BattleCat"),Data.PlayerName);
+                if (!ConfirmBattleCatAccess()) return;
+                OpenTarget(start.FileName,start.Arguments);
+            }
             catch (Exception ex) { Error("Could not open BattleCat.",ex); }
             return;
         }

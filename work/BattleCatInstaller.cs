@@ -42,6 +42,23 @@ static class BattleCatInstaller {
         };
         var servers = new List<object>(((System.Collections.IEnumerable)data["servers"]).Cast<object>());
         bool changed = false;
+        // Retire only the known previous official endpoint. Never move its
+        // server identity to the replacement address: trust belongs to a host.
+        Func<string,bool> retired = value => {
+            Uri uri;
+            return Uri.TryCreate(value ?? "",UriKind.Absolute,out uri) &&
+                (uri.Scheme=="https" || uri.Scheme=="http") && uri.Host=="45.94.31.65" && uri.IsDefaultPort &&
+                (uri.AbsolutePath=="/" || uri.AbsolutePath=="") && uri.Query.Length==0 && uri.Fragment.Length==0;
+        };
+        int removed=servers.RemoveAll(item => {
+            var server=item as Dictionary<string,object>; object address;
+            return server!=null && server.TryGetValue("address",out address) && retired(address as string);
+        });
+        if(removed>0) changed=true;
+        object previousSelection;
+        if(data.TryGetValue("selected",out previousSelection) && retired(previousSelection as string)) {
+            data["selected"]=BattleCatServer; changed=true;
+        }
         foreach (string address in new [] {PerseusServer,BattleCatServer}) {
             string name = address == PerseusServer ? "PERSEUS OFFICIAL" : "BattleCat Official";
             var found = servers.OfType<Dictionary<string,object>>().FirstOrDefault(server => server.ContainsKey("address") &&

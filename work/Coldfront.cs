@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.46";
+    public const string Version = "1.0.47";
 }
 
 public class LauncherData {
@@ -35,6 +35,7 @@ public class LauncherData {
     public string BlackOpsIIPath, ProfileHandle, ProfileAbout, ProfileGame, ProfileColour, ProfileAvatarUrl, ServerFavorites;
     public string DiscordUsername, DiscordUserId, DiscordClientId, FriendIds, Target, LastPlayed, PlayerName, Theme;
     public bool DisableDiscordPresence;
+    public bool BattleCatDiscordNoticeSeen;
     public bool CloseOnPlay, Amber;
     public bool MinimizeOnPlay, ReduceMotion, OfflineMode;
     public string Language, InterfaceTheme, SidebarMode;

@@ -73,9 +73,9 @@ partial class Launcher {
             if (game.BattleCat) StartCatalogMode(game,0);
             else { ServerGame = game; Page = "Servers"; ShowPage(); }
         });
-        var mods = Action("Mods",delegate { ModGame = game; Page = "Mods"; ShowPage(); });
+        var mods = game.BattleCat ? BattleCatDiscordButton() : Action("Mods",delegate { ModGame = game; Page = "Mods"; ShowPage(); });
         server.Enabled = game.BattleCat ? CatalogReady(game) && !Offline : HasServerList(game);
-        mods.Enabled = CatalogModGames.Contains(game.Id);
+        mods.Enabled = game.BattleCat ? !Offline : CatalogModGames.Contains(game.Id);
         server.AutoSize = mods.AutoSize = false;
         routes.Controls.AddRange(new Control[] {server,mods});
         routes.Resize += delegate {
