@@ -831,7 +831,8 @@ partial class Launcher {
             case "ghosts": return "IW6x";
             case "aw": return "S1x";
             case "bo3": return "BOIII";
-            case "bf1": case "bfv": return "MARNE / DISPATCH";
+            case "bf1": return "MARNE / DISPATCH";
+            case "bfv": return "TONGA / DISPATCH";
             case "iw": return "IW7-Mod";
             case "mwr": return "H1-Mod";
             case "ww2": return "CoD Reloaded";
@@ -1048,7 +1049,7 @@ partial class Launcher {
             case "mw2019": return "Play the reimagined Modern Warfare campaign, then join multiplayer or Special Ops.";
             case "vanguard": return "Fight across World War II in the campaign, then play Multiplayer or Zombies.";
             case "swbf2": return "Fight across all three STAR WARS eras in the campaign, or join large-scale multiplayer battles.";
-            case "bfv": return "Fight across World War II in the campaign, or join community multiplayer through MARNE.";
+            case "bfv": return "Fight across World War II in the campaign, or join community multiplayer through TONGA.";
             case "bf1": return "Fight across World War I in the campaign, or join community multiplayer through MARNE.";
             case "bf4": return "Play Battlefield 4 on community servers through Warsaw Revamped, with support for custom mods and AI soldiers.";
             case "bf3": return "Play the campaign, then fight across large-scale multiplayer maps with infantry, vehicles, and aircraft.";

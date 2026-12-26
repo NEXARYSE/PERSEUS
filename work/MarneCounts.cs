@@ -91,6 +91,6 @@ partial class Launcher {
         if(MarneVPlayers.HasValue) badge.SetCount(MarneVPlayers.Value+1,InterfaceCulture,!MarneVCountLive || Offline || DateTimeOffset.UtcNow-MarneVCountAt>TimeSpan.FromMinutes(2));
         else badge.SetUnavailable();
         badge.Location=new Point(11,10);badge.Visible=true;
-        NavigationHints.SetToolTip(badge,"MARNE Battlefield V live player count");
+        NavigationHints.SetToolTip(badge,"TONGA live player count");
     }
 }

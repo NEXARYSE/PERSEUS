@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.54";
+    public const string Version = "1.0.55";
 }
 
 public class LauncherData {
@@ -884,20 +884,15 @@ partial class Launcher : Form {
                 probe.ServerGame = null;
                 probe.ShowPage();
                 foreach (Control control in probe.Pages.Controls.Cast<Control>().ToArray()) control.Dispose();
-                foreach(var id in new[] {"bf3","bf4","bf1","bfv","xdefiant"}) {
+                foreach(var id in new[] {"bf3","bf4","bf1","bfv","xdefiant","swbf2"}) {
                     var entry=LauncherCatalog.Single(game=>game.Id==id);
                     if(!HasServerList(entry) || !UsesClientServerBrowser(entry)) Environment.Exit(122);
-                    probe.ServerTotals[id]=3;
-                    probe.ShowServerList(entry);
-                    var clientHub=probe.Pages.Controls.OfType<Panel>().Single(panel=>Equals(panel.Tag,"Servers overview"));
-                    var clientCard=clientHub.Controls.OfType<WallpaperPanel>().Single();
-                    var serverTag=clientCard.Controls.OfType<Label>().Single();
-                    if(serverTag.Text!="3 servers" || serverTag.BackColor!=probe.Accent || clientCard.Controls.OfType<PlayerCountBadge>().Any()) Environment.Exit(126);
-                    if(!Equals(clientCard.Tag,id) || clientCard.Controls.OfType<Label>().Count()!=1 ||
-                        !clientHub.Controls.OfType<Button>().Any()) Environment.Exit(123);
+                    probe.ShowServerList(entry,new List<ListedServer> {new ListedServer {Address="public-fixture",Name="Public browser fixture",Map="Map",Mode="Mode",Region="EU",Players=3,Capacity=64,Ping=-1}});
+                    var clientTable=probe.Pages.Controls.OfType<Panel>().SelectMany(panel=>panel.Controls.OfType<DataGridView>()).Single();
+                    if(clientTable.Rows.Count!=1 || clientTable.Rows[0].Cells[1].Value.ToString()!="Public browser fixture") Environment.Exit(126);
                     foreach(Control control in probe.Pages.Controls.Cast<Control>().ToArray()) control.Dispose();
                 }
-                foreach(var id in new[] {"bf3","bf4","bf1","bfv"}) {
+                foreach(var id in new[] {"bf3","bf4","bf1","bfv","swbf2"}) {
                     probe.ModGame=LauncherCatalog.Single(game=>game.Id==id);
                     if(!CatalogModGames.Contains(id)) Environment.Exit(124);
                     probe.ShowMods();
@@ -1321,7 +1316,7 @@ partial class Launcher : Form {
         GameStatusTimer.Tick += delegate { RefreshVisibleGameStatus(); };
         Activated += delegate {
             RefreshVisibleGameStatus();
-            if (RenderedPage == "Library" || (RenderedPage == "Servers" && ServerGame == null)) StartPlayerCountPolling();
+            if (RenderedPage == "Library") StartPlayerCountPolling();
         };
         Shown += delegate { GameStatusTimer.Start(); };
         Disposed += delegate { if (DiscordPending != null) DiscordPending.Cancel(); if (WorldWarIIAuthPending != null) WorldWarIIAuthPending.Cancel(); GameStatusTimer.Dispose(); NavigationHints.Dispose(); };

@@ -67,12 +67,12 @@ static class MarneInstaller {
 partial class Launcher {
     const string Battlefield1DownloadUrl="https://www.ea.com/games/battlefield/battlefield-1";
     void ShowMarneSetup(CatalogGame game) {
-        bool download;
+        bool download;string project=game.Id=="bfv"?"TONGA":"MARNE";
         using(var dialog=CatalogDialog("Setup "+game.Title,520,350)) {
             var options=new System.Collections.Generic.List<RadioButton>();
-            var existing=CatalogChoice(dialog,"I already have the game installed","Link "+game.Title+" and install MARNE / DISPATCH.",66,true,options);options.Add(existing);existing.Checked=true;
+            var existing=CatalogChoice(dialog,"I already have the game installed","Link "+game.Title+" and install "+project+" / DISPATCH.",66,true,options);options.Add(existing);existing.Checked=true;
             var source=CatalogChoice(dialog,"Download the game","Open "+game.Title+" on EA to install the base game.",142,!Offline,options);options.Add(source);
-            var note=Copy("DISPATCH opens after setup. Select MARNE, confirm the game folder, and install its files when prompted. A licensed copy of the selected game is required.",9,Muted);
+            var note=Copy("DISPATCH opens after setup. Select "+project+", confirm the game folder, and install its files when prompted. A licensed copy of the selected game is required.",9,Muted);
             note.AutoSize=false;note.SetBounds(24,218,470,55);dialog.Controls.Add(note);
             CatalogDialogButtons(dialog,"Continue");if(dialog.ShowDialog(this)!=DialogResult.OK) return;download=source.Checked;
         }

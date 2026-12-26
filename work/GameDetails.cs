@@ -9,7 +9,7 @@ using System.Windows.Forms;
 partial class Launcher {
     CatalogGame ModGame, DetailGame;
     Panel SidebarGames;
-    static readonly string[] CatalogModGames = {"cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","bf3","bf4","bf1","bfv"};
+    static readonly string[] CatalogModGames = {"cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","bf3","bf4","bf1","bfv","swbf2"};
 
     string ModsFolder(CatalogGame game) {
         string pluto = game.Id == "waw" ? "t4" : game.Id == "bo1" ? "t5" : game.Id == "bo2" ? "t6" : game.Id == "mw3" ? "iw5" : null;
@@ -69,12 +69,12 @@ partial class Launcher {
         actions.Margin = new Padding(0,0,0,12);
         Pages.Controls.Add(actions);
         var routes = new Panel { Height = 68, Margin = new Padding(0,3,0,20) };
-        var server = Action(game.BattleCat ? "BattleCat servers" : (game.Id == "bf1" || game.Id == "bfv") ? "MARNE servers" : game.Id == "bf4" ? "Warsaw servers" : game.Id == "bf3" ? "VU servers" : "Servers",delegate {
-            if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" || game.Id == "bfv") StartCatalogMode(game,0);
+        var server = Action(game.Id=="swbf2" ? "KYBER servers" : game.BattleCat ? "BattleCat servers" : game.Id == "bfv" ? "TONGA servers" : game.Id == "bf1" ? "MARNE servers" : game.Id == "bf4" ? "Warsaw servers" : game.Id == "bf3" ? "VU servers" : "Servers",delegate {
+            if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" || game.Id == "bfv" || game.Id == "swbf2") StartCatalogMode(game,0);
             else { ServerGame = game; Page = "Servers"; ShowPage(); }
         });
         var mods = game.BattleCat ? BattleCatDiscordButton() : Action("Mods",delegate { ModGame = game; Page = "Mods"; ShowPage(); });
-        server.Enabled = game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? CatalogReady(game) && !Offline : HasServerList(game);
+        server.Enabled = game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv" || game.Id == "swbf2") ? CatalogReady(game) && !Offline : HasServerList(game);
         mods.Enabled = game.BattleCat ? !Offline : CatalogModGames.Contains(game.Id);
         server.AutoSize = mods.AutoSize = false;
         routes.Controls.AddRange(new Control[] {server,mods});

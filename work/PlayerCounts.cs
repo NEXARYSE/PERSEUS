@@ -28,7 +28,7 @@ partial class Launcher {
             UpdateKyberDiscordBadge(card);return;
         }
         if (game.Id == "bfv") {
-            card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"MARNE Battlefield V players") {BackColor=Color.FromArgb(29,30,28)});
+            card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"TONGA Battlefield V players") {BackColor=Color.FromArgb(29,30,28)});
             UpdateMarneVBadge(card);return;
         }
         if (game.Id == "bf1") {
@@ -127,7 +127,7 @@ partial class Launcher {
             await marneVRefresh;
             await kyberRefresh;
             if (IsDisposed || Offline) return;
-            if (RenderedPage == "Servers") {await RefreshServerTotals();RefreshServerOverview();}
+            if (RenderedPage == "Servers") RefreshServerOverview();
             if (RenderedPage != "Library") return;
             foreach (var card in Pages.Controls.OfType<Panel>().SelectMany(grid => grid.Controls.OfType<WallpaperPanel>()))
                 UpdatePlayerBadges(card);

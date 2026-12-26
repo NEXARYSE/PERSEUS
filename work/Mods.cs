@@ -55,8 +55,8 @@ partial class Launcher {
         Pages.Controls.Add(HubHero(selected,games,delegate { ModGame = null; ModTab = 0; ShowPage(); },
             entry => { ModGame = entry; ModTab = 0; ShowPage(); }));
         if(UsesClientServerBrowser(selected)) {
-            string client=selected.Id=="bf3"?"Venice Unleashed":selected.Id=="bf4"?"Warsaw Revamped":"MARNE / DISPATCH";
-            string description=selected.Id=="bf3"?"Join modded VU servers to download their required mods automatically. Server owners can use the official mod setup guide."
+            string client=selected.Id=="bf3"?"Venice Unleashed":selected.Id=="bf4"?"Warsaw Revamped":selected.Id=="swbf2"?"KYBER":selected.Id=="bfv"?"TONGA / DISPATCH":"MARNE / DISPATCH";
+            string description=selected.Id=="swbf2"?"Manage mod collections in KYBER and download required mods when joining supported servers.":selected.Id=="bf3"?"Join modded VU servers to download their required mods automatically. Server owners can use the official mod setup guide."
                 :selected.Id=="bf4"?"Open Warsaw Revamped to find community servers running custom mods."
                 :"Open DISPATCH, select the game, then use Mods to browse and manage supported mods.";
             var info=Box("Mods in "+client,description);
@@ -65,8 +65,8 @@ partial class Launcher {
                 if(CatalogReady(selected)) StartCatalogMode(selected,0);else ShowCatalogSetup(selected);
             },true);
             open.Enabled=!Offline;info.Controls.Add(open);
-            string resource=selected.Id=="bf3"?"https://docs.veniceunleashed.net/hosting/mods/":selected.Id=="bf4"?"https://warsaw.gg/":"https://mods.marne.io";
-            var browse=Action(selected.Id=="bf3"?"Mod setup guide":selected.Id=="bf4"?"Warsaw Revamped website":"Browse MARNE mods",delegate {OpenTarget(resource);});
+            string resource=selected.Id=="swbf2"?"https://kyber.gg/":selected.Id=="bf3"?"https://docs.veniceunleashed.net/hosting/mods/":selected.Id=="bf4"?"https://warsaw.gg/":"https://mods.marne.io";
+            var browse=Action(selected.Id=="swbf2"?"KYBER help and resources":selected.Id=="bf3"?"Mod setup guide":selected.Id=="bf4"?"Warsaw Revamped website":"Browse MARNE mods",delegate {OpenTarget(resource);});
             browse.Enabled=!Offline;info.Controls.Add(browse);
             return;
         }

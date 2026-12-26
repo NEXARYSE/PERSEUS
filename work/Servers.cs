@@ -20,7 +20,7 @@ partial class Launcher {
 
     CatalogGame ServerGame;
     static bool UsesClientServerBrowser(CatalogGame game) {
-        return game.Id=="bf3" || game.Id=="bf4" || game.Id=="bf1" || game.Id=="bfv" || game.BattleCat;
+        return game.Id=="swbf2" || game.Id=="bf3" || game.Id=="bf4" || game.Id=="bf1" || game.Id=="bfv" || game.BattleCat;
     }
     static bool HasServerList(CatalogGame game) { return UsesClientServerBrowser(game) || game.Id != "bo4" && PublicGameIds.ContainsKey(game.Id); }
 
@@ -82,7 +82,7 @@ partial class Launcher {
             };
             Pages.Controls.Add(grid);
             RefreshServerOverview();
-            StartPlayerCountPolling();
+            StartServerTotalPolling();
             return;
         }
         ShowServerList(ServerGame);
@@ -116,6 +116,21 @@ partial class Launcher {
     readonly Dictionary<string,long> ServerTotals=new Dictionary<string,long>();
     readonly System.Threading.SemaphoreSlim ServerTotalSlots=new System.Threading.SemaphoreSlim(4);
     DateTime LastServerTotalPoll;
+    bool FetchingServerTotals;
+    System.Windows.Forms.Timer ServerTotalsTimer;
+    void StartServerTotalPolling() {
+        if(Offline)return;
+        if(ServerTotalsTimer==null) {
+            ServerTotalsTimer=new System.Windows.Forms.Timer {Interval=1000};
+            ServerTotalsTimer.Tick+=async delegate {
+                if(RenderedPage!="Servers"){ServerTotalsTimer.Stop();return;}
+                if(!Visible || WindowState==FormWindowState.Minimized)return;
+                await RefreshServerTotals();
+            };
+            Disposed+=delegate {ServerTotalsTimer.Dispose();};
+        }
+        ServerTotalsTimer.Start();
+    }
     static long ReadServiceServerTotal(string json,bool warsaw) {
         var parser=new JavaScriptSerializer {MaxJsonLength=1048576};
         object value=parser.DeserializeObject(json);
@@ -130,13 +145,15 @@ partial class Launcher {
         return VeniceNumber(count);
     }
     async Task RefreshServerTotals() {
-        if(RenderedPage!="Servers" || DateTime.UtcNow-LastServerTotalPoll<TimeSpan.FromSeconds(60))return;
-        LastServerTotalPoll=DateTime.UtcNow;
+        if(FetchingServerTotals || RenderedPage!="Servers" || Offline || DateTime.UtcNow-LastServerTotalPoll<TimeSpan.FromSeconds(60))return;
+        LastServerTotalPoll=DateTime.UtcNow;FetchingServerTotals=true;
+        try {
         await Task.WhenAll(LauncherCatalog.Where(HasServerList).Select(async game=> {
             await ServerTotalSlots.WaitAsync();
             try {
                 long count;
-                if(game.Id=="bf3") {if(VeniceCount==null || !VeniceCountLive)throw new FormatException();count=VeniceCount.Servers;}
+                if(game.Id=="swbf2") count=await KyberServerCounts.Fetch();
+                else if(game.Id=="bf3") {await RefreshVeniceCount();if(VeniceCount==null || !VeniceCountLive)throw new FormatException();count=VeniceCount.Servers;}
                 else if(game.Id=="bf1" || game.Id=="bfv") count=ReadServiceServerTotal(await MarneCountClient.GetStringAsync(game.Id=="bf1"?MarneCountSource:MarneVCountSource),false);
                 else if(game.Id=="bf4") {
                     using(var content=new System.Net.Http.StringContent(new JavaScriptSerializer().Serialize(new {query=WarsawCountQuery}),Encoding.UTF8,"application/json"))
@@ -154,8 +171,12 @@ partial class Launcher {
             catch(FormatException) {ServerTotals.Remove(game.Id);}
             catch(InvalidOperationException) {ServerTotals.Remove(game.Id);}
             catch(ArgumentException) {ServerTotals.Remove(game.Id);}
-            finally {ServerTotalSlots.Release();}
+            catch(System.IO.IOException) {ServerTotals.Remove(game.Id);}
+            catch(KeyNotFoundException) {ServerTotals.Remove(game.Id);}
+            catch(InvalidCastException) {ServerTotals.Remove(game.Id);}
+            finally {ServerTotalSlots.Release();if(!IsDisposed && RenderedPage=="Servers")RefreshServerOverview();}
         }));
+        } finally {FetchingServerTotals=false;}
     }
     Font HubTitleFont { get { return TacticalType ? TacticalFonts.Get(23,true) : Font; } }
 
@@ -223,25 +244,6 @@ partial class Launcher {
         var games = LauncherCatalog.Where(HasServerList).ToArray();
         Pages.Controls.Add(HubHero(game,games,delegate { ServerGame = null; ShowPage(); },
             entry => { ServerGame = entry; ShowPage(); }));
-        if(UsesClientServerBrowser(game)) {
-            string client=game.Id=="bf3"?"Venice Unleashed":game.Id=="bf4"?"Warsaw Revamped":game.BattleCat?"BattleCat":"MARNE / DISPATCH";
-            var grid=new Panel {Height=264,Margin=new Padding(0,0,0,17),Tag="Servers overview"};
-            var card=new WallpaperPanel(game.Cover) {Size=new Size(176,264),Tag=game.Id};
-            var total=Copy("Servers unavailable",8,Color.FromArgb(22,18,13),true);
-            total.BackColor=Accent;total.Padding=new Padding(7,3,7,3);total.Location=new Point(11,11);total.Tag="Server total";
-            card.Controls.Add(total);grid.Controls.Add(card);
-            var detail=Copy("Browse and join "+game.Title+" servers in "+client+".",11,Ink);
-            detail.Location=new Point(196,24);grid.Controls.Add(detail);
-            var open=Action(CatalogReady(game)?"Open "+client:"Setup "+game.Title,delegate {
-                if(CatalogReady(game)) StartCatalogMode(game,0);else ShowCatalogSetup(game);
-            },true);
-            open.Location=new Point(196,75);open.Enabled=!Offline;grid.Controls.Add(open);
-            if(game.BattleCat) {
-                var note=Copy("BattleCat Official and PERSEUS OFFICIAL are available in BattleCat.",9,Muted);
-                note.Location=new Point(196,130);grid.Controls.Add(note);
-            }
-            Pages.Controls.Add(grid);RefreshServerOverview();StartPlayerCountPolling();return;
-        }
         var container = new Panel { Height = 620, Margin = Padding.Empty, Tag = "Server results" };
         var toolbar = new Panel { Dock = DockStyle.Top, Height = 49 };
         var filters = new FlowLayoutPanel { Height = 41, WrapContents = false, BackColor = Base };
@@ -318,7 +320,7 @@ partial class Launcher {
         table.DefaultCellStyle = new DataGridViewCellStyle { BackColor = Base, ForeColor = Ink,
             SelectionBackColor = Base, SelectionForeColor = Ink, Font = NavFont };
         table.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Base, ForeColor = Muted, Font = NavFont };
-        string copyLabel = T("Copy").ToUpperInvariant();
+        string copyLabel = T(UsesClientServerBrowser(game)?"Open":"Copy").ToUpperInvariant();
         var headings = new[] {"","Server","Map","Mode","Region","Players","Ping","",""};
         int[] widths = {44,160,114,112,80,86,76,38,82};
         for (int i=0;i<headings.Length;i++) {
@@ -373,7 +375,7 @@ partial class Launcher {
                     table.Rows[index].Tag = entry;
                     for (int column=1;column<=6;column++)
                         table.Rows[index].Cells[column].ToolTipText = Convert.ToString(table.Rows[index].Cells[column].Value,InterfaceCulture);
-                    table.Rows[index].Cells[8].ToolTipText = T("Copy connect command");
+                    table.Rows[index].Cells[8].ToolTipText = UsesClientServerBrowser(game)?"Open the client to join this server":T("Copy connect command");
                     if (entry.Discord != null) table.Rows[index].Cells[7].ToolTipText = "Discord";
                 };
                 if (featured.Length > 0) {
@@ -465,6 +467,7 @@ partial class Launcher {
                 filter();
             } else if (e.ColumnIndex == 7 && entry.Discord != null) OpenTarget(entry.Discord);
             else if (e.ColumnIndex == 8) {
+                if(UsesClientServerBrowser(game)) {if(CatalogReady(game)) StartCatalogMode(game,0);else ShowCatalogSetup(game);return;}
                 string command = "connect " + entry.Address;
                 if (copyCommand == null) CopyServerCommand(command,status,filter);
                 else copyCommand(command);
@@ -479,7 +482,8 @@ partial class Launcher {
             refresh.Enabled = false;
             filter();
             try {
-                if (game.WorldWarII) servers = await FetchWorldWarIICommunityServers();
+                if (UsesClientServerBrowser(game)) servers=await FetchClientServerList(game);
+                else if (game.WorldWarII) servers = await FetchWorldWarIICommunityServers();
                 else servers = ReadServerList(await PlayerCountsClient.GetStringAsync(
                     "https://servers.cbservers.dev/v1/servers?game=" + PublicGameIds[game.Id]));
                 if (container.IsDisposed) return;
@@ -491,12 +495,12 @@ partial class Launcher {
                     .Distinct().OrderBy(value => value).Cast<object>().ToArray());
                 regions.SelectedIndex = Math.Max(0,regions.Items.IndexOf(previousRegion));
                 filter();
-                var probes = servers.Where(entry => entry.Ping < 0).OrderByDescending(entry => entry.FeaturedRank >= 0)
+                var probes = servers.Where(entry => !UsesClientServerBrowser(game) && entry.Ping < 0).OrderByDescending(entry => entry.FeaturedRank >= 0)
                     .ThenByDescending(entry => entry.Players).Take(24).ToArray();
                 for (int start=0;start<probes.Length && !container.IsDisposed;start+=6)
                     await Task.WhenAll(probes.Skip(start).Take(6).Select(MeasureServerPing));
             } catch (Exception) {
-                failure = T("Could not refresh the server list.");
+                failure = game.Id=="bf3"?"The VU public server list is unavailable. Use Play or Setup above to browse in Venice Unleashed.":T("Could not refresh the server list.");
             } finally {
                 loading = false;
                 if (!container.IsDisposed) { refresh.Enabled = true; filter(); }
