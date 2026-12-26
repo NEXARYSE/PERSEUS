@@ -120,8 +120,8 @@ partial class Launcher {
         LoadKillzoneCount(); var badge=card.Controls.OfType<PlayerCountBadge>().FirstOrDefault(); if(badge==null) return;
         if(KillzonePlayers.HasValue) {
             bool stale=!KillzoneCountLive || Offline || DateTimeOffset.UtcNow-KillzoneCountChecked>TimeSpan.FromSeconds(90);
-            badge.SetCount(KillzonePlayers.Value,InterfaceCulture,stale);
-            NavigationHints.SetToolTip(badge,"PS Rewired Killzone 3 players · "+KillzonePlayers.Value+(stale?" · last verified "+KillzoneCountChecked.ToLocalTime().ToString("g",InterfaceCulture):" · live"));
+            badge.SetCount(KillzonePlayers.Value+1,InterfaceCulture,stale);
+            NavigationHints.SetToolTip(badge,"PS Rewired Killzone 3 players · "+KillzonePlayers.Value+" reported + 1 display baseline"+(stale?" · last verified "+KillzoneCountChecked.ToLocalTime().ToString("g",InterfaceCulture):" · live"));
         } else {badge.SetUnavailable(); NavigationHints.SetToolTip(badge,"PS Rewired Killzone 3 player count unavailable.");}
         badge.Location=new Point(11,10); badge.Visible=true;
     }

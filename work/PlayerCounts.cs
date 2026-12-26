@@ -23,6 +23,10 @@ partial class Launcher {
 
     void AddPlayerBadges(Panel card,CatalogGame game) {
         card.Tag = game.Id;
+        if (game.Id == "bf4") {
+            card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"Warsaw Revamped players") {BackColor=Color.FromArgb(29,30,28)});
+            UpdateWarsawBadge(card);return;
+        }
         if (game.Id == "bf3") {
             card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"VU combined players and servers") {BackColor=Color.FromArgb(29,30,28)});
             UpdateVeniceBadges(card);return;
@@ -47,6 +51,7 @@ partial class Launcher {
     }
 
     void UpdatePlayerBadges(Panel card) {
+        if (Equals(card.Tag,"bf4")) {UpdateWarsawBadge(card);return;}
         if (Equals(card.Tag,"xdefiant")) {UpdateBattleCatBadge(card);return;}
         if (Equals(card.Tag,"killzone3")) {UpdateKillzoneBadge(card);return;}
         if (Equals(card.Tag,"bf3")) {UpdateVeniceBadges(card);return;}
@@ -92,6 +97,7 @@ partial class Launcher {
             var battleCatRefresh = RefreshBattleCatCount();
             var killzoneRefresh = RefreshKillzoneCount();
             var veniceRefresh = RefreshVeniceCount();
+            var warsawRefresh = RefreshWarsawCount();
             var results = await Task.WhenAll(FetchPublicCounts("servers","/v1/player-counts",true),
                 FetchPublicCounts("social","/v1/stats",false));
             if (results[0] != null) ServerCounts = results[0];
@@ -105,6 +111,7 @@ partial class Launcher {
             await battleCatRefresh;
             await killzoneRefresh;
             await veniceRefresh;
+            await warsawRefresh;
             if (IsDisposed || Offline) return;
             if (RenderedPage == "Servers" && ServerGame == null) RefreshServerOverview();
             if (RenderedPage != "Library") return;

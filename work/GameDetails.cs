@@ -33,7 +33,7 @@ partial class Launcher {
             var row = new Panel { Height = 45, Dock = DockStyle.Top,
                 BackColor = Page == "Game" && DetailGame == game ? TileColor : Card, Cursor = Cursors.Hand,
                 AccessibleName = game.Title };
-            var icon = new PictureBox { Location = new Point(4,5), Size = new Size(36,35), Image = game.BattleCat || game.Id == "killzone3" || game.Id == "bf3" ? game.SidebarIcon : game.Cover,
+            var icon = new PictureBox { Location = new Point(4,5), Size = new Size(36,35), Image = game.BattleCat || game.Id == "killzone3" || game.Id == "bf3" || game.Id == "bf4" ? game.SidebarIcon : game.Cover,
                 SizeMode = PictureBoxSizeMode.Zoom, Cursor = Cursors.Hand };
             var title = Copy(game.Title,9,Ink,true);
             title.Location = new Point(47,12);
@@ -69,12 +69,12 @@ partial class Launcher {
         actions.Margin = new Padding(0,0,0,12);
         Pages.Controls.Add(actions);
         var routes = new Panel { Height = 68, Margin = new Padding(0,3,0,20) };
-        var server = Action(game.BattleCat ? "BattleCat servers" : game.Id == "bf3" ? "VU servers" : "Servers",delegate {
-            if (game.BattleCat || game.Id == "bf3") StartCatalogMode(game,0);
+        var server = Action(game.BattleCat ? "BattleCat servers" : game.Id == "bf4" ? "Warsaw servers" : game.Id == "bf3" ? "VU servers" : "Servers",delegate {
+            if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4") StartCatalogMode(game,0);
             else { ServerGame = game; Page = "Servers"; ShowPage(); }
         });
         var mods = game.BattleCat ? BattleCatDiscordButton() : Action("Mods",delegate { ModGame = game; Page = "Mods"; ShowPage(); });
-        server.Enabled = game.BattleCat || game.Id == "bf3" ? CatalogReady(game) && !Offline : HasServerList(game);
+        server.Enabled = game.BattleCat || game.Id == "bf3" || game.Id == "bf4" ? CatalogReady(game) && !Offline : HasServerList(game);
         mods.Enabled = game.BattleCat ? !Offline : CatalogModGames.Contains(game.Id);
         server.AutoSize = mods.AutoSize = false;
         routes.Controls.AddRange(new Control[] {server,mods});
