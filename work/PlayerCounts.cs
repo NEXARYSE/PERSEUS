@@ -23,6 +23,10 @@ partial class Launcher {
 
     void AddPlayerBadges(Panel card,CatalogGame game) {
         card.Tag = game.Id;
+        if (game.Id == "swbf2") {
+            card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"KYBER Discord online members") {BackColor=Color.FromArgb(29,30,28)});
+            UpdateKyberDiscordBadge(card);return;
+        }
         if (game.Id == "bfv") {
             card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"MARNE Battlefield V players") {BackColor=Color.FromArgb(29,30,28)});
             UpdateMarneVBadge(card);return;
@@ -55,6 +59,7 @@ partial class Launcher {
     }
 
     void UpdatePlayerBadges(Panel card) {
+        if (Equals(card.Tag,"swbf2")) {UpdateKyberDiscordBadge(card);return;}
         if (Equals(card.Tag,"bfv")) {UpdateMarneVBadge(card);return;}
         if (Equals(card.Tag,"bf1")) {UpdateMarneBadge(card);return;}
         if (Equals(card.Tag,"bf4")) {UpdateWarsawBadge(card);return;}
@@ -104,6 +109,7 @@ partial class Launcher {
             var warsawRefresh = RefreshWarsawCount();
             var marneRefresh = RefreshMarneCount();
             var marneVRefresh = RefreshMarneVCount();
+            var kyberRefresh = RefreshKyberDiscordCount();
             var results = await Task.WhenAll(FetchPublicCounts("servers","/v1/player-counts",true),
                 FetchPublicCounts("social","/v1/stats",false));
             if (results[0] != null) ServerCounts = results[0];
@@ -119,6 +125,7 @@ partial class Launcher {
             await warsawRefresh;
             await marneRefresh;
             await marneVRefresh;
+            await kyberRefresh;
             if (IsDisposed || Offline) return;
             if (RenderedPage == "Servers") {await RefreshServerTotals();RefreshServerOverview();}
             if (RenderedPage != "Library") return;
