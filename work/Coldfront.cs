@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.58";
+    public const string Version = "1.0.59";
 }
 
 public class LauncherData {
@@ -986,6 +986,7 @@ partial class Launcher : Form {
             Folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Project Vostok Data");
             State = Path.Combine(Folder,"launcher.xml");
         }
+        BattleCatInstaller.RefreshExistingServers();
         using (var app = new Launcher(HasFlag(args,"--offline") || HasFlag(args,"-offline"))) {
             foreach (string arg in args) {
                 switch (arg.ToLowerInvariant()) {

@@ -16,8 +16,8 @@ using System.Windows.Forms;
 
 partial class Launcher {
     // Public SPKI pins from the server identities trusted in BattleCat. No account tokens.
-    const string PerseusStatusUrl="https://108.175.1.244/revival/v1/server";
-    const string PerseusStatusPin="sha256//X6JI5AHkuPiFO5kL1lspZr99azm9ryIkwXEXZ413ycQ=";
+    const string MalsStatusUrl="https://195.26.247.55/revival/v1/server";
+    const string MalsStatusPin="sha256//ZoSoBqY3FmWVHpn128BLZ/gQ/fyfDTRW0VfYz9/L0iQ=";
     const string OfficialStatusPin="sha256//hVQVp056+rxodkd5/LUYssSDepjllQ4HFxbQa6Gr/sY=";
     static int DerEnd(byte[] data,int start,out int content) {
         if(start<0 || start+2>data.Length) throw new FormatException("Invalid certificate field.");
@@ -45,7 +45,7 @@ partial class Launcher {
         catch(FormatException) {return false;} catch(OverflowException) {return false;}
     }
     static async Task<string> ReadPinnedStatus(string url,string pin) {
-        if((url!=BattleCatStatusUrl || pin!=OfficialStatusPin) && (url!=PerseusStatusUrl || pin!=PerseusStatusPin)) throw new ArgumentException("Unknown status endpoint.");
+        if((url!=BattleCatStatusUrl || pin!=OfficialStatusPin) && (url!=MalsStatusUrl || pin!=MalsStatusPin)) throw new ArgumentException("Unknown status endpoint.");
         var request=(HttpWebRequest)WebRequest.Create(url);
         request.AllowAutoRedirect=false; request.Timeout=6000; request.ReadWriteTimeout=6000;
         request.ServerCertificateValidationCallback=delegate(object sender,X509Certificate cert,X509Chain chain,System.Net.Security.SslPolicyErrors errors) {
@@ -66,5 +66,15 @@ partial class Launcher {
         try {return ReadBattleCatPlayers(await ReadPinnedStatus(url,pin));}
         catch(WebException) {} catch(IOException) {} catch(ArgumentException) {} catch(InvalidOperationException) {} catch(FormatException) {}
         return null;
+    }
+    static bool IsBattleCatServerStatus(string json) {
+        var data=new JavaScriptSerializer {MaxJsonLength=65536}.DeserializeObject(json) as Dictionary<string,object>;
+        object protocol,version;
+        return data!=null && data.TryGetValue("protocol",out protocol) && (protocol as string)=="xdefiant-revival" && data.TryGetValue("protocolVersion",out version) && version is int && ((int)version==1 || (int)version==2);
+    }
+    static async Task<bool> FetchBattleCatOnline(string url,string pin) {
+        try {return IsBattleCatServerStatus(await ReadPinnedStatus(url,pin));}
+        catch(WebException) {}catch(IOException) {}catch(ArgumentException) {}catch(InvalidOperationException) {}
+        return false;
     }
 }

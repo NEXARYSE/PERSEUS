@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 partial class Launcher {
     const string BattleCatStatusUrl = "https://185.246.152.87/revival/v1/server";
-    const string BattleCatCountSource = BattleCatStatusUrl + "|" + PerseusStatusUrl;
+    const string BattleCatCountSource = BattleCatStatusUrl + "|" + MalsStatusUrl;
     static long? CombineBattleCatCounts(long?[] counts) {
         return counts != null && counts.Length==2 && counts.All(count=>count.HasValue) ? (long?)counts.Sum(count=>count.Value) : null;
     }
@@ -57,7 +57,7 @@ partial class Launcher {
         LoadBattleCatCount();
         try {
             {
-                var counts=await Task.WhenAll(FetchBattleCatCount(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatCount(PerseusStatusUrl,PerseusStatusPin));
+                var counts=await Task.WhenAll(FetchBattleCatCount(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatCount(MalsStatusUrl,MalsStatusPin));
                 long? combined=CombineBattleCatCounts(counts);
                 if(!combined.HasValue) {BattleCatCountLive=false;BattleCatPartialPlayers=counts.Any(count=>count.HasValue)?(long?)counts.Where(count=>count.HasValue).Sum(count=>count.Value):null;return;}
                 BattleCatPartialPlayers=null;
@@ -82,14 +82,14 @@ partial class Launcher {
         var badge=card.Controls.OfType<PlayerCountBadge>().FirstOrDefault(); if(badge==null) return;
         if(BattleCatPartialPlayers.HasValue && !Offline) {
             badge.SetPartialCount(BattleCatPartialPlayers.Value,InterfaceCulture);
-            NavigationHints.SetToolTip(badge,"Verified players from reachable servers; one official endpoint is unavailable.");
+            NavigationHints.SetToolTip(badge,"Verified players from reporting servers; one configured server did not supply a player count.");
         } else if(BattleCatPlayers.HasValue) {
             bool stale=!BattleCatCountLive || Offline || DateTimeOffset.UtcNow-BattleCatCountChecked>TimeSpan.FromSeconds(90);
             badge.SetCount(BattleCatPlayers.Value,InterfaceCulture,stale);
-            NavigationHints.SetToolTip(badge,"BattleCat Official + PERSEUS OFFICIAL players · "+BattleCatPlayers.Value+
+            NavigationHints.SetToolTip(badge,"BattleCat Official + Mals NA Central Server players · "+BattleCatPlayers.Value+
                 (stale?" · last verified "+BattleCatCountChecked.ToLocalTime().ToString("g",InterfaceCulture):" · live"));
         } else {
-            badge.SetUnavailable(); NavigationHints.SetToolTip(badge,"BattleCat Official + PERSEUS OFFICIAL player count unavailable: no verified response yet.");
+            badge.SetUnavailable(); NavigationHints.SetToolTip(badge,"BattleCat Official + Mals NA Central Server player count unavailable: no verified response yet.");
         }
         badge.Location=new Point(11,10);badge.Visible=true;
     }

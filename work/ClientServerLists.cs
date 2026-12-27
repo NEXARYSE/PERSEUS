@@ -36,8 +36,12 @@ partial class Launcher {
         }
         if(game.BattleCat) {
             var result=new List<ListedServer>();
-            foreach(var source in new[] {new[] {BattleCatStatusUrl,OfficialStatusPin,"BattleCat Official"},new[] {PerseusStatusUrl,PerseusStatusPin,"PERSEUS OFFICIAL"}}) {
-                try {string json=await ReadPinnedStatus(source[0],source[1]);result.Add(new ListedServer {Address=source[0],Name=source[2],Map="",Mode="",Region="",Players=(int)ReadBattleCatPlayers(json),Capacity=0,Ping=-1,GameType="BATTLECAT"});}catch(System.Net.WebException){}catch(System.IO.IOException){}
+            foreach(var source in new[] {new[] {BattleCatStatusUrl,OfficialStatusPin,"BattleCat Official"},new[] {MalsStatusUrl,MalsStatusPin,"Mals NA Central Server"}}) {
+                try {
+                    string json=await ReadPinnedStatus(source[0],source[1]);if(!IsBattleCatServerStatus(json))continue;
+                    long? players=null;try {players=ReadBattleCatPlayers(json);}catch(FormatException){}
+                    result.Add(new ListedServer {Address=source[0],Name=source[2],Map="",Mode="",Region=source[0]==MalsStatusUrl?"NA":"",Players=players.HasValue?(int)players.Value:0,PlayersUnknown=!players.HasValue,Capacity=0,Ping=-1,GameType="BATTLECAT"});
+                }catch(System.Net.WebException){}catch(System.IO.IOException){}
             }return result;
         }
         throw new InvalidOperationException("The VU public server list is not available. Browse its servers in Venice Unleashed.");

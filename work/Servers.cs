@@ -15,6 +15,7 @@ partial class Launcher {
     sealed class ListedServer {
         public string Address, Name, Map, Mode, GameType, Region, Badge, Note, Discord, GameTypeLabel;
         public int Players, Capacity, Ping, Bots;
+        public bool PlayersUnknown;
         public int FeaturedRank = -1;
     }
 
@@ -160,8 +161,8 @@ partial class Launcher {
                     using(var content=new System.Net.Http.StringContent(new JavaScriptSerializer().Serialize(new {query=WarsawCountQuery}),Encoding.UTF8,"application/json"))
                     using(var response=await WarsawCountClient.PostAsync(WarsawCountSource,content)) {response.EnsureSuccessStatusCode();count=ReadServiceServerTotal(await response.Content.ReadAsStringAsync(),true);}
                 } else if(game.BattleCat) {
-                    var values=await Task.WhenAll(FetchBattleCatCount(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatCount(PerseusStatusUrl,PerseusStatusPin));
-                    count=values.LongCount(value=>value.HasValue);if(count==0)throw new FormatException();
+                    var values=await Task.WhenAll(FetchBattleCatOnline(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatOnline(MalsStatusUrl,MalsStatusPin));
+                    count=values.LongCount(value=>value);if(count==0)throw new FormatException();
                     if(count<values.Length)PartialServerTotals.Add(game.Id);else PartialServerTotals.Remove(game.Id);
                 } else {
                     var servers=game.WorldWarII?await FetchWorldWarIICommunityServers():ReadServerList(await PlayerCountsClient.GetStringAsync("https://servers.cbservers.dev/v1/servers?game="+PublicGameIds[game.Id]));
@@ -357,7 +358,7 @@ partial class Launcher {
             var matching = servers.Where(entry =>
                 (mode.Length == 0 || entry.Mode == mode) &&
                 (!onlyFavorites || favoriteIds.Contains(favoriteKey(entry))) &&
-                (!hideEmpty || entry.Players > 0) &&
+                (!hideEmpty || entry.PlayersUnknown || entry.Players > 0) &&
                 (!hideFull || entry.Capacity <= 0 || entry.Players < entry.Capacity) &&
                 (region == null || entry.Region == region) &&
                 (term.Length == 0 || entry.Name.IndexOf(term,StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -372,7 +373,7 @@ partial class Launcher {
                 Action<ListedServer> add = entry => {
                     int index = table.Rows.Add(favoriteIds.Contains(favoriteKey(entry)) ? "★" : "☆",
                         entry.Name,entry.Map,entry.Mode + " · " + entry.GameType,entry.Region,
-                        entry.Players + "/" + entry.Capacity,entry.Ping < 0 ? "—" : entry.Ping + "ms",
+                        entry.PlayersUnknown ? "—" : entry.Capacity>0 ? entry.Players + "/" + entry.Capacity : entry.Players.ToString(),entry.Ping < 0 ? "—" : entry.Ping + "ms",
                         entry.Discord == null ? "" : "↗",copyLabel);
                     table.Rows[index].Tag = entry;
                     for (int column=1;column<=6;column++)
@@ -390,7 +391,7 @@ partial class Launcher {
                 table.ClearSelection();
             } finally { table.ResumeLayout(); }
             status.Text = loading && servers.Count == 0 ? T("Loading servers…") : failure ?? String.Format(InterfaceCulture,
-                T("{0} of {1} servers · {2} players"),displayed.Length,servers.Count,displayed.Sum(entry => (long)entry.Players));
+                T("{0} of {1} servers · {2} players"),displayed.Length,servers.Count,displayed.Sum(entry => (long)entry.Players).ToString("N0",InterfaceCulture)+(displayed.Any(entry=>entry.PlayersUnknown)?"+":""));
             freshness.Text = fetched == DateTime.MinValue ? "" : T("Updated") + " " + fetched.ToString("t",InterfaceCulture);
         };
         table.RowPrePaint += delegate(object sender,DataGridViewRowPrePaintEventArgs e) {

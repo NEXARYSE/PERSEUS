@@ -1050,10 +1050,10 @@ partial class Launcher {
             case "mw2r": return "Experience the Modern Warfare 2 campaign remastered with H2-Mod.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
-            case "mw2019": return "Open CoD Reloaded to join Modern Warfare (2019) community multiplayer and Warzone servers.";
+            case "mw2019": return "Experience intense modern combat, iconic multiplayer maps, and large-scale Warzone battles.";
             case "vanguard": return "Fight across World War II in the campaign, then play Multiplayer or Zombies.";
             case "swbf2": return "Fight across all three STAR WARS eras in the campaign, or join large-scale multiplayer battles.";
-            case "bfv": return "Fight across World War II in the campaign, or join community multiplayer through TONGA.";
+            case "bfv": return "Fight across World War II with large-scale battles, iconic vehicles, and squad-based multiplayer.";
             case "bf1": return "Fight across World War I in the campaign, or join community multiplayer through MARNE.";
             case "bf4": return "Play Battlefield 4 on community servers through Warsaw Revamped, with support for custom mods and AI soldiers.";
             case "bf3": return "Play the campaign, then fight across large-scale multiplayer maps with infantry, vehicles, and aircraft.";

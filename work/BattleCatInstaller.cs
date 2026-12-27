@@ -10,13 +10,19 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 static class BattleCatInstaller {
-    internal const string PerseusServer = "https://108.175.1.244";
+    internal const string MalsServer = "https://195.26.247.55";
     internal const string BattleCatServer = "https://185.246.152.87";
     internal const string PackageUrl = "https://github.com/BattleCat-Team/BattleCat-Assets/releases/download/base_release/BattleCat-Client.zip";
     internal const string PackageHash = "6BDCAA5530929F41A57ECD9E80DB9D09CD801938C60182E3C4352AE3DEF38B9C";
     internal const long PackageSize = 10855347, InstalledSize = 20444937;
     internal static readonly string[] Files = {"battlecat/host.zip","battlecat/licenses/THIRD_PARTY.txt","BattleCatLauncher.exe",
         "BattlEye/BELauncher.ini","inject/BattleCat.dll","upc_r2_loader64.dll","uplay_r264.dll"};
+    internal static void RefreshExistingServers() {
+        string directory=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BattleCat");
+        if(!File.Exists(Path.Combine(directory,"settings.json")))return;
+        // A running BattleCat owns its settings. Play retries migration after it closes.
+        try {ConfigureServer(directory,null);}catch(IOException) {}catch(UnauthorizedAccessException) {}
+    }
     internal static void ConfigureServer(string directory,string playerName) {
         string liveSettings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BattleCat");
         if (String.Equals(Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar),Path.GetFullPath(liveSettings),StringComparison.OrdinalIgnoreCase)) {
@@ -36,7 +42,7 @@ static class BattleCatInstaller {
             if (data == null || !data.ContainsKey("servers") || !(data["servers"] is System.Collections.IList))
                 throw new InvalidDataException("BattleCat settings have an unsupported format; existing settings were preserved.");
         } else data = new Dictionary<string,object> {
-            {"servers",new object[0]},{"selected",PerseusServer},
+            {"servers",new object[0]},{"selected",BattleCatServer},
             {"playerName",String.IsNullOrWhiteSpace(playerName) ? "XDefiantPlayer" : playerName},
             {"multipleInstances",false},{"allowHosting",false},{"inputFix",true}
         };
@@ -47,7 +53,7 @@ static class BattleCatInstaller {
         Func<string,bool> retired = value => {
             Uri uri;
             return Uri.TryCreate(value ?? "",UriKind.Absolute,out uri) &&
-                (uri.Scheme=="https" || uri.Scheme=="http") && uri.Host=="45.94.31.65" && uri.IsDefaultPort &&
+                (uri.Scheme=="https" || uri.Scheme=="http") && (uri.Host=="45.94.31.65" || uri.Host=="108.175.1.244") && uri.IsDefaultPort &&
                 (uri.AbsolutePath=="/" || uri.AbsolutePath=="") && uri.Query.Length==0 && uri.Fragment.Length==0;
         };
         int removed=servers.RemoveAll(item => {
@@ -59,20 +65,20 @@ static class BattleCatInstaller {
         if(data.TryGetValue("selected",out previousSelection) && retired(previousSelection as string)) {
             data["selected"]=BattleCatServer; changed=true;
         }
-        foreach (string address in new [] {PerseusServer,BattleCatServer}) {
-            string name = address == PerseusServer ? "PERSEUS OFFICIAL" : "BattleCat Official";
+        foreach (string address in new [] {BattleCatServer,MalsServer}) {
+            string name = address == MalsServer ? "Mals NA Central Server" : "BattleCat Official";
             var found = servers.OfType<Dictionary<string,object>>().FirstOrDefault(server => server.ContainsKey("address") &&
                 String.Equals((server["address"] as string ?? "").TrimEnd('/'),address,StringComparison.OrdinalIgnoreCase));
             if (found == null) {
                 servers.Add(new Dictionary<string,object> { {"name",name},{"address",address},{"preferP2p",false} });
                 changed = true;
-            } else if (address == PerseusServer && (!found.ContainsKey("name") || (found["name"] as string) != name)) {
+            } else if (address == MalsServer && (!found.ContainsKey("name") || (found["name"] as string) != name)) {
                 found["name"] = name; changed = true;
             }
         }
         if (existing && !changed) return;
         data["servers"] = servers;
-        if (!existing || !data.ContainsKey("selected") || String.IsNullOrWhiteSpace(data["selected"] as string)) data["selected"] = PerseusServer;
+        if (!existing || !data.ContainsKey("selected") || String.IsNullOrWhiteSpace(data["selected"] as string)) data["selected"] = BattleCatServer;
         Directory.CreateDirectory(directory);
         string temporary = Target(directory,"settings.perseus-" + Guid.NewGuid().ToString("N") + ".tmp");
         try {

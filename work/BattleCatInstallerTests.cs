@@ -66,10 +66,10 @@ static class BattleCatInstallerTests {
             BattleCatInstaller.ConfigureServer(config,"NEXARYSE");
             var serializer=new JavaScriptSerializer(); string settings=Path.Combine(config,"settings.json");
             string before=File.ReadAllText(settings); var data=serializer.Deserialize<Dictionary<string,object>>(before);
-            Check((string)data["selected"]==BattleCatInstaller.PerseusServer && (string)data["playerName"]=="NEXARYSE","PERSEUS default and player configured");
+            Check((string)data["selected"]==BattleCatInstaller.BattleCatServer && (string)data["playerName"]=="NEXARYSE","BattleCat default and player configured");
             var defaults=((System.Collections.IList)data["servers"]).Cast<Dictionary<string,object>>().ToArray();
-            Check(defaults.Length==2 && (string)defaults[0]["name"]=="PERSEUS OFFICIAL" && (string)defaults[0]["address"]==BattleCatInstaller.PerseusServer &&
-                (string)defaults[1]["address"]==BattleCatInstaller.BattleCatServer,"both public server addresses configured");
+            Check(defaults.Length==2 && (string)defaults[0]["name"]=="BattleCat Official" && (string)defaults[0]["address"]==BattleCatInstaller.BattleCatServer &&
+                (string)defaults[1]["address"]==BattleCatInstaller.MalsServer,"both public server addresses configured");
             Check((bool)data["allowHosting"]==false && defaults.All(s=>(bool)s["preferP2p"]==false),"P2P hosting opt in");
             BattleCatInstaller.ConfigureServer(config,"changed"); Check(File.ReadAllText(settings)==before,"repeat configuration preserves choices");
             File.WriteAllText(settings,"{\"servers\":[{\"name\":\"Custom\",\"address\":\"https://custom.example\",\"identity\":{\"key\":\"preserve\"}}],\"selected\":\"https://custom.example\",\"playerName\":\"Existing\",\"allowHosting\":true,\"extra\":42}");
@@ -80,7 +80,7 @@ static class BattleCatInstallerTests {
             BattleCatInstaller.ConfigureServer(config,"changed"); data=serializer.Deserialize<Dictionary<string,object>>(File.ReadAllText(settings));
             var migrated=((System.Collections.IList)data["servers"]).Cast<Dictionary<string,object>>().ToArray();
             Check(migrated.Length==2 && (string)data["selected"]==BattleCatInstaller.BattleCatServer &&
-                (string)((Dictionary<string,object>)migrated[0]["identity"])["key"]=="preserve","official-only settings gain PERSEUS without resetting identity or selection");
+                (string)((Dictionary<string,object>)migrated[0]["identity"])["key"]=="preserve","official-only settings gain Mals without resetting identity or selection");
             File.WriteAllText(settings,"invalid"); Reject(()=>BattleCatInstaller.ConfigureServer(config,"name"),"malformed settings"); Check(File.ReadAllText(settings)=="invalid","malformed settings not reset");
             root=Fixture(parent); File.WriteAllText(Path.Combine(root,"version.txt"),"s02_65"); Reject(()=>BattleCatInstaller.ValidateGame(root),"unsupported game build");
             string bad=Path.Combine(parent,"invalid.zip"); File.WriteAllText(bad,"invalid"); Reject(()=>BattleCatInstaller.VerifyPackage(bad),"corrupt package");
