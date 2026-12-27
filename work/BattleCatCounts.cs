@@ -15,7 +15,7 @@ partial class Launcher {
     static long? CombineBattleCatCounts(long?[] counts) {
         return counts != null && counts.Length==2 && counts.All(count=>count.HasValue) ? (long?)counts.Sum(count=>count.Value) : null;
     }
-    long? BattleCatPlayers;
+    long? BattleCatPlayers, BattleCatPartialPlayers;
     DateTimeOffset BattleCatCountChecked;
     bool BattleCatCountLive, BattleCatCacheLoaded;
     static readonly HttpClient BattleCatStatusClient = new HttpClient(new HttpClientHandler {AllowAutoRedirect=false}) {Timeout=TimeSpan.FromSeconds(6)};
@@ -59,7 +59,8 @@ partial class Launcher {
             {
                 var counts=await Task.WhenAll(FetchBattleCatCount(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatCount(PerseusStatusUrl,PerseusStatusPin));
                 long? combined=CombineBattleCatCounts(counts);
-                if(!combined.HasValue) {BattleCatCountLive=false; return;}
+                if(!combined.HasValue) {BattleCatCountLive=false;BattleCatPartialPlayers=counts.Any(count=>count.HasValue)?(long?)counts.Where(count=>count.HasValue).Sum(count=>count.Value):null;return;}
+                BattleCatPartialPlayers=null;
                 long value=combined.Value;
                 BattleCatPlayers=value; BattleCatCountChecked=DateTimeOffset.UtcNow; BattleCatCountLive=true;
                 try {
@@ -79,7 +80,10 @@ partial class Launcher {
     void UpdateBattleCatBadge(Panel card) {
         LoadBattleCatCount();
         var badge=card.Controls.OfType<PlayerCountBadge>().FirstOrDefault(); if(badge==null) return;
-        if(BattleCatPlayers.HasValue) {
+        if(BattleCatPartialPlayers.HasValue && !Offline) {
+            badge.SetPartialCount(BattleCatPartialPlayers.Value,InterfaceCulture);
+            NavigationHints.SetToolTip(badge,"Verified players from reachable servers; one official endpoint is unavailable.");
+        } else if(BattleCatPlayers.HasValue) {
             bool stale=!BattleCatCountLive || Offline || DateTimeOffset.UtcNow-BattleCatCountChecked>TimeSpan.FromSeconds(90);
             badge.SetCount(BattleCatPlayers.Value,InterfaceCulture,stale);
             NavigationHints.SetToolTip(badge,"BattleCat Official + PERSEUS OFFICIAL players · "+BattleCatPlayers.Value+

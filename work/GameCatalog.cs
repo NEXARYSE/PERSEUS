@@ -88,7 +88,7 @@ partial class Launcher {
         new CatalogGame("bo4","Black Ops 4","BlackOps4.exe","project-bo4","Launch Project BO4.exe",defaultArguments:"-online"),
         new CatalogGame("bfv","Battlefield V","bfv.exe"),
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe",requiredComponents:"hmw"),
-        new CatalogGame("mw2019","Modern Warfare (2019)","ModernWarfare.exe|ModernWarfare.exe"),
+        new CatalogGame("mw2019","Modern Warfare (2019)",ModernWarfareReloaded.GameExecutable),
         new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe"),
         new CatalogGame("xdefiant","XDefiant","XDefiant.exe","battlecat","BattleCatLauncher.exe")
     };
@@ -131,6 +131,7 @@ partial class Launcher {
         if (game.ColdWar) return LinkedGame;
         if (game.BattleCat) return BattleCatInstaller.Ready(CatalogFolder(game));
         if (game.Id == "bf3") return VeniceUnleashedInstaller.Ready(CatalogFolder(game));
+        if (game.Id == "mw2019") return ModernWarfareReloaded.Ready(CatalogFolder(game));
         if (game.Id == "swbf2") return KyberInstaller.Ready(CatalogFolder(game));
         if (game.Id == "bf4") return WarsawRevampedInstaller.Ready(CatalogFolder(game));
         if (game.Id == "bf1" || game.Id == "bfv") return MarneInstaller.Ready(CatalogFolder(game),game.Id);
@@ -154,13 +155,13 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.Id == "swbf2" || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.Id == "swbf2" || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat || game.Id == "mw2019" ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = game.Id == "swbf2" || game.Id == "bfv" || ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
+        button.Enabled = game.Id == "mw2019" || game.Id == "swbf2" || game.Id == "bfv" || ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -202,6 +203,7 @@ partial class Launcher {
 
     async void StartCatalogMode(CatalogGame game,int mode) {
         if (game.Id == "bf3") {StartVenice(game);return;}
+        if (game.Id == "mw2019") {StartModernWarfareReloaded(game);return;}
         if (game.Id == "swbf2") {StartKyber(game);return;}
         if (game.Id == "bf4") {StartWarsaw(game);return;}
         if (game.Id == "bf1" || game.Id == "bfv") {StartMarne(game);return;}
@@ -354,6 +356,7 @@ partial class Launcher {
     void ShowCatalogSetup(CatalogGame game) {
 
         if (game.Id == "bf3") {ShowVeniceSetup(game);return;}
+        if (game.Id == "mw2019") {ShowModernWarfareSetup(game);return;}
         if (game.Id == "swbf2") {ShowKyberSetup(game);return;}
         if (game.Id == "bf4") {ShowWarsawSetup(game);return;}
         if (game.Id == "bf1" || game.Id == "bfv") {ShowMarneSetup(game);return;}
@@ -648,10 +651,11 @@ partial class Launcher {
                         CatalogDownloadStatus.Text = String.Format(InterfaceCulture,"{0}  ·  {1:N0}/{2:N0}  ·  {3} / {4}  ·  {5}/s  ·  {6}",
                             game.Title,value.ReadyFiles,value.TotalFiles,TransferSize(value.ReadyBytes),TransferSize(value.TotalBytes),
                             TransferSize(speed),value.Path);
-                        if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" || game.Id == "bfv") CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
+                        if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" || game.Id == "bfv" || game.Id == "mw2019") CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
                     });
                     try {
-                        if (game.Id == "swbf2") await KyberInstaller.Install(destination,progress,transfer.Token);
+                        if (game.Id == "mw2019") await ModernWarfareInstaller.Install(destination,progress,transfer.Token);
+                        else if (game.Id == "swbf2") await KyberInstaller.Install(destination,progress,transfer.Token);
                         else if (game.Id == "bf1" || game.Id == "bfv") await MarneInstaller.Install(destination,progress,transfer.Token,game.Id);
                         else if (game.Id == "bf4") await WarsawRevampedInstaller.Install(destination,progress,transfer.Token);
                         else if (game.Id == "bf3") await VeniceUnleashedInstaller.Install(destination,progress,transfer.Token);
@@ -835,7 +839,7 @@ partial class Launcher {
             case "bfv": return "TONGA / DISPATCH";
             case "iw": return "IW7-Mod";
             case "mwr": return "H1-Mod";
-            case "ww2": return "CoD Reloaded";
+            case "ww2": case "mw2019": return "CoD Reloaded";
             case "swbf2": return "KYBER";
             case "bo4": return "Project BO4";
             case "hmw": return "HorizonMW";
@@ -1046,7 +1050,7 @@ partial class Launcher {
             case "mw2r": return "Experience the Modern Warfare 2 campaign remastered with H2-Mod.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
-            case "mw2019": return "Play the reimagined Modern Warfare campaign, then join multiplayer or Special Ops.";
+            case "mw2019": return "Open CoD Reloaded to join Modern Warfare (2019) community multiplayer and Warzone servers.";
             case "vanguard": return "Fight across World War II in the campaign, then play Multiplayer or Zombies.";
             case "swbf2": return "Fight across all three STAR WARS eras in the campaign, or join large-scale multiplayer battles.";
             case "bfv": return "Fight across World War II in the campaign, or join community multiplayer through TONGA.";
@@ -1067,7 +1071,7 @@ partial class Launcher {
                 : T(entry.DirectDownload || entry.BattleCat ? "Select an existing installation or download the game."
                     : "Select the folder where the game is installed.");
             var action = Action(entry.DirectDownload || entry.WorldWarII || entry.BattleCat ? "Setup" : "Link installed game",
-                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII || entry.BattleCat || entry.Id == "bf3" || entry.Id == "bf4" || entry.Id == "bf1" || entry.Id == "bfv" || entry.Id == "swbf2");
+                delegate { ShowCatalogSetup(entry); },entry.DirectDownload || entry.WorldWarII || entry.BattleCat || entry.Id == "bf3" || entry.Id == "bf4" || entry.Id == "bf1" || entry.Id == "bfv" || entry.Id == "swbf2" || entry.Id == "mw2019");
             var description = SettingRow(setup,entry.Title,detail,action);
             if (entry.ColdWar) GameLinkText = description;
         }

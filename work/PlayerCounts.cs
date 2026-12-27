@@ -23,6 +23,11 @@ partial class Launcher {
 
     void AddPlayerBadges(Panel card,CatalogGame game) {
         card.Tag = game.Id;
+        if (game.Id == "mw2019") {
+            card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"Live player count") {BackColor=Color.FromArgb(29,30,28)});
+            card.Controls.Add(new PlayerCountBadge(Color.FromArgb(255,157,45),"In launcher") {BackColor=Color.FromArgb(29,30,28)});
+            UpdateModernWarfareBadges(card);return;
+        }
         if (game.Id == "swbf2") {
             card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"KYBER Discord online members") {BackColor=Color.FromArgb(29,30,28)});
             UpdateKyberDiscordBadge(card);return;
@@ -59,6 +64,7 @@ partial class Launcher {
     }
 
     void UpdatePlayerBadges(Panel card) {
+        if (Equals(card.Tag,"mw2019")) {UpdateModernWarfareBadges(card);return;}
         if (Equals(card.Tag,"swbf2")) {UpdateKyberDiscordBadge(card);return;}
         if (Equals(card.Tag,"bfv")) {UpdateMarneVBadge(card);return;}
         if (Equals(card.Tag,"bf1")) {UpdateMarneBadge(card);return;}
@@ -110,6 +116,7 @@ partial class Launcher {
             var marneRefresh = RefreshMarneCount();
             var marneVRefresh = RefreshMarneVCount();
             var kyberRefresh = RefreshKyberDiscordCount();
+            var modernWarfareRefresh = RefreshModernWarfareCount();
             var results = await Task.WhenAll(FetchPublicCounts("servers","/v1/player-counts",true),
                 FetchPublicCounts("social","/v1/stats",false));
             if (results[0] != null) ServerCounts = results[0];
@@ -126,6 +133,7 @@ partial class Launcher {
             await marneRefresh;
             await marneVRefresh;
             await kyberRefresh;
+            await modernWarfareRefresh;
             if (IsDisposed || Offline) return;
             if (RenderedPage == "Servers") RefreshServerOverview();
             if (RenderedPage != "Library") return;
@@ -185,6 +193,11 @@ sealed class PlayerCountBadge : Control {
         AccessibleName = Mode + " · " + Value+(stale?" · last verified":"");
         Width = 22 + TextRenderer.MeasureText(Value,BadgeFont,Size.Empty,TextFormatFlags.NoPadding).Width;
         Invalidate();
+    }
+    public void SetPartialCount(long count,CultureInfo culture) {
+        Unavailable=false;Stale=true;Value=count.ToString("N0",culture)+"+";
+        AccessibleName=Mode+" · at least "+count.ToString("N0",culture)+" · partial live total";
+        Width=22+TextRenderer.MeasureText(Value,BadgeFont,Size.Empty,TextFormatFlags.NoPadding).Width;Invalidate();
     }
     public void SetUnavailable() {
         Unavailable=true;Stale=false;Value="—";AccessibleName=Mode+" · unavailable";

@@ -106,7 +106,7 @@ partial class Launcher {
             var badge=card.Controls.OfType<Label>().Single();
             long total;
             bool available=ServerTotals.TryGetValue((string)card.Tag,out total);
-            badge.Text=available?String.Format(InterfaceCulture,"{0:N0} servers",total):"Servers unavailable";
+            badge.Text=available?String.Format(InterfaceCulture,PartialServerTotals.Contains((string)card.Tag)?"{0:N0}+ servers":"{0:N0} servers",total):"Servers unavailable";
             badge.AccessibleName=badge.Text;
             badge.BackColor=Accent;badge.ForeColor=Color.FromArgb(22,18,13);
             badge.Show();
@@ -114,6 +114,7 @@ partial class Launcher {
     }
 
     readonly Dictionary<string,long> ServerTotals=new Dictionary<string,long>();
+    readonly HashSet<string> PartialServerTotals=new HashSet<string>();
     readonly System.Threading.SemaphoreSlim ServerTotalSlots=new System.Threading.SemaphoreSlim(4);
     DateTime LastServerTotalPoll;
     bool FetchingServerTotals;
@@ -160,7 +161,8 @@ partial class Launcher {
                     using(var response=await WarsawCountClient.PostAsync(WarsawCountSource,content)) {response.EnsureSuccessStatusCode();count=ReadServiceServerTotal(await response.Content.ReadAsStringAsync(),true);}
                 } else if(game.BattleCat) {
                     var values=await Task.WhenAll(FetchBattleCatCount(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatCount(PerseusStatusUrl,PerseusStatusPin));
-                    if(values.Any(value=>!value.HasValue))throw new FormatException();count=values.Length;
+                    count=values.LongCount(value=>value.HasValue);if(count==0)throw new FormatException();
+                    if(count<values.Length)PartialServerTotals.Add(game.Id);else PartialServerTotals.Remove(game.Id);
                 } else {
                     var servers=game.WorldWarII?await FetchWorldWarIICommunityServers():ReadServerList(await PlayerCountsClient.GetStringAsync("https://servers.cbservers.dev/v1/servers?game="+PublicGameIds[game.Id]));
                     count=servers.Select(server=>server.Address).Distinct(StringComparer.OrdinalIgnoreCase).LongCount();
