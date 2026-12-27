@@ -16,6 +16,7 @@ $prepare=$type.GetMethod('PrepareAt',$flags)
 $path=$prepare.Invoke($null,[object[]]@($game,$client))
 $validate.Invoke($null,[object[]]@($game))
 if((Get-FileHash -LiteralPath $path).Hash -ne $type.GetField('LauncherHash',$flags).GetRawConstantValue()){throw 'Launcher mismatch'}
+if([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion -ne '1.2.5.0'){throw 'New MW2019 setup did not deploy CoD Reloaded 1.2.5'}
 if((Get-FileHash -LiteralPath (Join-Path $client 'XInput9_1_0.dll')).Hash -ne $type.GetField('RuntimeHash',$flags).GetRawConstantValue()){throw 'Runtime mismatch'}
 $config=[IO.File]::ReadAllLines((Join-Path $client 'config.txt'))
 foreach($line in @('game_folder=existing-WWII-folder','mw2019_access_code=fixture-only','custom_key=preserve',('mw2019_folder='+$game))){if($config -notcontains $line){throw 'Config field not preserved'}}

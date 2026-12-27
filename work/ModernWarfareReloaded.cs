@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 static class ModernWarfareReloaded {
-    internal const string LauncherHash="4BD5BE57C6EB9EEC30DD4181875EB996C988B43A9288F71730BECA2B204DCE89";
+    internal const string LauncherHash="DDECCD65336C12637F073D3CE806DB6FE020A38EC16B15751FFD020069269FF4";
     internal const string OriginalLauncherHash="FC3F331ED6577A4033FC7840E9B8339C7E23C7CB94248B18DB2BA4640219D1B6";
     internal const string RuntimeHash="75897D7412D1C3F7D697654B2DDA2CC0F0DDF3C6627497C0F2C088A579CC4C71";
     internal const string GameExecutable="game_dx12_ship_replay.exe";
@@ -25,7 +25,7 @@ static class ModernWarfareReloaded {
         string target=XDefiantInstaller.SafePath(root,name);
         if(File.Exists(target)) {
             string current=Digest(target);
-            bool knownOlder=name=="Cod Reloaded.exe" ? new[] {OriginalLauncherHash,"E6329639E56451CFD2B7081514CD221697F65A6452D04BB520A8EEC78BA9E1C4","59CA569E6928C2BDF827D524293C0365D1193D9AC5E7CE970A5C073071AF2712"}.Contains(current) : name=="XInput9_1_0.dll" && current=="3843CCF4C1D526532659CD980D45F6D5D7027C25A0B6D5746657C3D6210175CD";
+            bool knownOlder=name=="Cod Reloaded.exe" ? new[] {OriginalLauncherHash,"E6329639E56451CFD2B7081514CD221697F65A6452D04BB520A8EEC78BA9E1C4","59CA569E6928C2BDF827D524293C0365D1193D9AC5E7CE970A5C073071AF2712","4BD5BE57C6EB9EEC30DD4181875EB996C988B43A9288F71730BECA2B204DCE89","1ED623C435527FB323A4D3C4A1D1DA6BB41201E90627D2AED569F3CFB39C40E4"}.Contains(current) : name=="XInput9_1_0.dll" && current=="3843CCF4C1D526532659CD980D45F6D5D7027C25A0B6D5746657C3D6210175CD";
             if(current==hash || !knownOlder)return;
         }
         string temp=XDefiantInstaller.SafePath(root,name+"."+Guid.NewGuid().ToString("N")+".tmp");

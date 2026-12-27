@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.59";
+    public const string Version = "1.0.60";
 }
 
 public class LauncherData {
@@ -2847,10 +2847,12 @@ class ContentPanel : Panel {
         int lines = SystemInformation.MouseWheelScrollLines;
         if (lines == 0 || ScrollRange == 0) return;
         double distance = delta / 120d * (lines < 0 ? ClientSize.Height : 36d * lines);
-        double start = WheelAnimation.Enabled ? WheelTarget : ScrollOffset;
+        // Drop the old directional backlog when the user reverses the wheel.
+        bool reversing = WheelAnimation.Enabled && Math.Sign(WheelTarget-ScrollOffset)==Math.Sign(distance);
+        double start = WheelAnimation.Enabled && !reversing ? WheelTarget : ScrollOffset;
         WheelTarget = Math.Max(0,Math.Min(ScrollRange,start - distance));
         if (ReduceMotion) ScrollTo((int)Math.Round(WheelTarget));
-        else WheelAnimation.Start();
+        else { AdvanceWheel(); if(Math.Abs(WheelTarget-ScrollOffset)>2)WheelAnimation.Start(); }
     }
 
     void AdvanceWheel() {
@@ -2861,7 +2863,7 @@ class ContentPanel : Panel {
             WheelAnimation.Stop();
             ApplyScrollOffset(end);
         } else {
-            ApplyScrollOffset(current + Math.Sign(remaining) * (int)Math.Ceiling(Math.Abs(remaining) * .32));
+            ApplyScrollOffset(current + Math.Sign(remaining) * (int)Math.Ceiling(Math.Abs(remaining) * .55));
         }
     }
 
