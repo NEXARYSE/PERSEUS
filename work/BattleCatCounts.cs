@@ -17,8 +17,7 @@ partial class Launcher {
     }
     long? BattleCatPlayers, BattleCatPartialPlayers;
     DateTimeOffset BattleCatCountChecked;
-    bool BattleCatCountLive, BattleCatCacheLoaded;
-    static readonly HttpClient BattleCatStatusClient = new HttpClient(new HttpClientHandler {AllowAutoRedirect=false}) {Timeout=TimeSpan.FromSeconds(6)};
+    bool BattleCatCountLive, BattleCatCacheLoaded, BattleCatCachedPartial;
     static long ReadBattleCatPlayers(string json) {
         var data=new JavaScriptSerializer {MaxJsonLength=65536}.DeserializeObject(json) as Dictionary<string,object>;
         object protocol,version,capacity,active;
@@ -50,25 +49,26 @@ partial class Launcher {
             string path=Path.Combine(Folder,"battlecat-count.json"); long value; DateTimeOffset date;
             if(File.Exists(path) && new FileInfo(path).Length<=4096 && ReadBattleCatCountCache(File.ReadAllText(path),DateTimeOffset.UtcNow,out value,out date)) {
                 BattleCatPlayers=value; BattleCatCountChecked=date;
+                var cached=new JavaScriptSerializer().DeserializeObject(File.ReadAllText(path)) as Dictionary<string,object>;
+                object partial;
+                BattleCatCachedPartial=cached.TryGetValue("partial",out partial) && Equals(partial,true);
             }
-        } catch(IOException) {} catch(UnauthorizedAccessException) {}
+        } catch(IOException) {} catch(UnauthorizedAccessException) {} catch(ArgumentException) {} catch(InvalidOperationException) {} catch(FormatException) {}
     }
     async Task RefreshBattleCatCount() {
         LoadBattleCatCount();
         try {
             {
                 var counts=await Task.WhenAll(FetchBattleCatCount(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatCount(MalsStatusUrl,MalsStatusPin));
-                long? combined=CombineBattleCatCounts(counts);
-                if(!combined.HasValue) {BattleCatCountLive=false;BattleCatPartialPlayers=counts.Any(count=>count.HasValue)?(long?)counts.Where(count=>count.HasValue).Sum(count=>count.Value):null;return;}
-                BattleCatPartialPlayers=null;
-                long value=combined.Value;
-                BattleCatPlayers=value; BattleCatCountChecked=DateTimeOffset.UtcNow; BattleCatCountLive=true;
+                ApplyBattleCatCounts(counts,DateTimeOffset.UtcNow);
+                if(!BattleCatCountLive) return;
+                long value=BattleCatPlayers.Value;
                 try {
                     Directory.CreateDirectory(Folder);
                     string path=Path.Combine(Folder,"battlecat-count.json"),temporary=path+"."+Guid.NewGuid().ToString("N");
                     try {
                         File.WriteAllText(temporary,new JavaScriptSerializer().Serialize(new Dictionary<string,object> {
-                            {"source",BattleCatCountSource},{"count",value},{"checkedAt",BattleCatCountChecked.ToString("O",CultureInfo.InvariantCulture)}
+                            {"source",BattleCatCountSource},{"count",value},{"partial",BattleCatCachedPartial},{"checkedAt",BattleCatCountChecked.ToString("O",CultureInfo.InvariantCulture)}
                         }));
                         if(File.Exists(path)) File.Replace(temporary,path,null); else File.Move(temporary,path);
                     } finally {if(File.Exists(temporary)) File.Delete(temporary);}
@@ -77,17 +77,25 @@ partial class Launcher {
         } catch(HttpRequestException) {BattleCatCountLive=false;} catch(TaskCanceledException) {BattleCatCountLive=false;}
         catch(ArgumentException) {BattleCatCountLive=false;} catch(InvalidOperationException) {BattleCatCountLive=false;} catch(FormatException) {BattleCatCountLive=false;}
     }
+    void ApplyBattleCatCounts(long?[] counts,DateTimeOffset checkedAt) {
+        BattleCatCountLive=false; BattleCatPartialPlayers=null;
+        if(counts==null || counts.Length!=2 || !counts.Any(count=>count.HasValue)) return;
+        BattleCatCachedPartial=!CombineBattleCatCounts(counts).HasValue;
+        long value=counts.Where(count=>count.HasValue).Sum(count=>count.Value);
+        BattleCatPlayers=value; BattleCatCountChecked=checkedAt; BattleCatCountLive=true;
+        if(BattleCatCachedPartial) BattleCatPartialPlayers=value;
+    }
     void UpdateBattleCatBadge(Panel card) {
         LoadBattleCatCount();
         var badge=card.Controls.OfType<PlayerCountBadge>().FirstOrDefault(); if(badge==null) return;
-        if(BattleCatPartialPlayers.HasValue && !Offline) {
-            badge.SetPartialCount(BattleCatPartialPlayers.Value,InterfaceCulture);
+        bool stale=!BattleCatCountLive || Offline || DateTimeOffset.UtcNow-BattleCatCountChecked>TimeSpan.FromSeconds(90);
+        if(BattleCatPartialPlayers.HasValue && !stale) {
+            badge.SetPartialCount(BattleCatPartialPlayers.Value,InterfaceCulture,false);
             NavigationHints.SetToolTip(badge,"Verified players from reporting servers; one configured server did not supply a player count.");
         } else if(BattleCatPlayers.HasValue) {
-            bool stale=!BattleCatCountLive || Offline || DateTimeOffset.UtcNow-BattleCatCountChecked>TimeSpan.FromSeconds(90);
             badge.SetCount(BattleCatPlayers.Value,InterfaceCulture,stale);
             NavigationHints.SetToolTip(badge,"BattleCat Official + Mals NA Central Server players · "+BattleCatPlayers.Value+
-                (stale?" · last verified "+BattleCatCountChecked.ToLocalTime().ToString("g",InterfaceCulture):" · live"));
+                (BattleCatCachedPartial?" · partial total":"")+(stale?" · last verified "+BattleCatCountChecked.ToLocalTime().ToString("g",InterfaceCulture):" · live"));
         } else {
             badge.SetUnavailable(); NavigationHints.SetToolTip(badge,"BattleCat Official + Mals NA Central Server player count unavailable: no verified response yet.");
         }

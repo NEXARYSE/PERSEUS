@@ -20,6 +20,8 @@ partial class Launcher {
     Timer PlayerCountsTimer;
     bool FetchingPublicCounts;
     DateTime LastPublicCountPoll;
+    DateTime LastBattleCatPoll;
+    bool FetchingBattleCatCount;
 
     void AddPlayerBadges(Panel card,CatalogGame game) {
         card.Tag = game.Id;
@@ -106,40 +108,60 @@ partial class Launcher {
             return;
         }
         if (!Visible || WindowState == FormWindowState.Minimized) return;
+        PollBattleCatPlayers();
         if (FetchingPublicCounts || DateTime.UtcNow - LastPublicCountPoll < TimeSpan.FromSeconds(30)) return;
         FetchingPublicCounts = true;
         LastPublicCountPoll = DateTime.UtcNow;
         try {
-            var battleCatRefresh = RefreshBattleCatCount();
-            var veniceRefresh = RefreshVeniceCount();
-            var warsawRefresh = RefreshWarsawCount();
-            var marneRefresh = RefreshMarneCount();
-            var marneVRefresh = RefreshMarneVCount();
-            var kyberRefresh = RefreshKyberDiscordCount();
-            var modernWarfareRefresh = RefreshModernWarfareCount();
+            var veniceRefresh = RefreshPlayerFeed(RefreshVeniceCount);
+            var warsawRefresh = RefreshPlayerFeed(RefreshWarsawCount);
+            var marneRefresh = RefreshPlayerFeed(RefreshMarneCount);
+            var marneVRefresh = RefreshPlayerFeed(RefreshMarneVCount);
+            var kyberRefresh = RefreshPlayerFeed(RefreshKyberDiscordCount);
+            var modernWarfareRefresh = RefreshPlayerFeed(RefreshModernWarfareCount);
             var results = await Task.WhenAll(FetchPublicCounts("servers","/v1/player-counts",true),
                 FetchPublicCounts("social","/v1/stats",false));
             if (results[0] != null) ServerCounts = results[0];
             if (results[1] != null) LauncherCounts = results[1];
+            RepaintPlayerCounts();
             try {
                 var ww2 = await FetchWorldWarIICommunityServers();
                 ServerCounts["s2x"] = ww2.Sum(server => (long)server.Players);
             } catch (HttpRequestException) { ServerCounts.Remove("s2x"); }
             catch (TaskCanceledException) { ServerCounts.Remove("s2x"); }
             catch (FormatException) { ServerCounts.Remove("s2x"); }
-            await battleCatRefresh;
+            catch (ArgumentException) { ServerCounts.Remove("s2x"); }
+            catch (InvalidOperationException) { ServerCounts.Remove("s2x"); }
             await veniceRefresh;
             await warsawRefresh;
             await marneRefresh;
             await marneVRefresh;
             await kyberRefresh;
             await modernWarfareRefresh;
-            if (IsDisposed || Offline) return;
-            if (RenderedPage == "Servers") RefreshServerOverview();
-            if (RenderedPage != "Library") return;
-            foreach (var card in Pages.Controls.OfType<Panel>().SelectMany(grid => grid.Controls.OfType<WallpaperPanel>()))
-                UpdatePlayerBadges(card);
+            RepaintPlayerCounts();
         } finally { FetchingPublicCounts = false; }
+    }
+
+    async void PollBattleCatPlayers() {
+        if (FetchingBattleCatCount || DateTime.UtcNow-LastBattleCatPoll<TimeSpan.FromSeconds(10)) return;
+        FetchingBattleCatCount=true; LastBattleCatPoll=DateTime.UtcNow;
+        try { await RefreshBattleCatCount(); }
+        finally { FetchingBattleCatCount=false; RepaintPlayerCounts(); }
+    }
+
+    async Task RefreshPlayerFeed(Func<Task> refresh) {
+        try { await refresh(); }
+        catch (HttpRequestException) {} catch (TaskCanceledException) {}
+        catch (ArgumentException) {} catch (InvalidOperationException) {} catch (FormatException) {} catch (System.IO.IOException) {}
+        finally { RepaintPlayerCounts(); }
+    }
+
+    void RepaintPlayerCounts() {
+        if (IsDisposed || Offline || Pages == null) return;
+        if (RenderedPage == "Servers") RefreshServerOverview();
+        if (RenderedPage != "Library") return;
+        foreach (var card in Pages.Controls.OfType<Panel>().SelectMany(grid => grid.Controls.OfType<WallpaperPanel>()))
+            UpdatePlayerBadges(card);
     }
 
     static async Task<Dictionary<string,long>> FetchPublicCounts(string service,string path,bool servers) {
@@ -194,8 +216,8 @@ sealed class PlayerCountBadge : Control {
         Width = 22 + TextRenderer.MeasureText(Value,BadgeFont,Size.Empty,TextFormatFlags.NoPadding).Width;
         Invalidate();
     }
-    public void SetPartialCount(long count,CultureInfo culture) {
-        Unavailable=false;Stale=true;Value=count.ToString("N0",culture)+"+";
+    public void SetPartialCount(long count,CultureInfo culture,bool stale = true) {
+        Unavailable=false;Stale=stale;Value=count.ToString("N0",culture)+"+";
         AccessibleName=Mode+" · at least "+count.ToString("N0",culture)+" · partial live total";
         Width=22+TextRenderer.MeasureText(Value,BadgeFont,Size.Empty,TextFormatFlags.NoPadding).Width;Invalidate();
     }
