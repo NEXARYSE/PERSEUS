@@ -40,38 +40,67 @@ static class ModernWarfareInstaller {
             if(have<size) {
                 long needed=checked(size-have+107374182400L);
                 if(new DriveInfo(Path.GetPathRoot(folder)).AvailableFreeSpace<needed)throw new IOException("Choose a drive with at least "+Math.Ceiling(needed/1073741824d)+" GiB free for download and extraction.");
-                using(var request=new HttpRequestMessage(HttpMethod.Get,ArchiveUrl)) {
-                    request.Headers.ExpectContinue=false;if(have>0)request.Headers.Range=new RangeHeaderValue(have,null);
-                    using(var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel)) {
-                        response.EnsureSuccessStatusCode();bool append=have>0 && response.StatusCode==HttpStatusCode.PartialContent;
-                        if(response.StatusCode==HttpStatusCode.PartialContent) {
-                            var range=response.Content.Headers.ContentRange;
-                            if(range==null || range.From!=have || range.Length!=size)throw new InvalidDataException("Invalid MW2019 resume range.");
-                        }else if(response.StatusCode!=HttpStatusCode.OK)throw new IOException("Unexpected MW2019 mirror response.");
-                        if(!append)have=0;
-                        if(response.Content.Headers.ContentLength.HasValue && response.Content.Headers.ContentLength.Value!=size-have)throw new InvalidDataException("MW2019 download size changed.");
-                        using(var input=await response.Content.ReadAsStreamAsync())
-                        using(var output=new FileStream(archive,append?FileMode.Append:FileMode.Create,FileAccess.Write,FileShare.None,1048576,true)) {
-                            byte[] buffer=new byte[1048576];
-                            while(true) {
-                                int count;
-                                using(var idle=CancellationTokenSource.CreateLinkedTokenSource(cancel)) {
-                                    idle.CancelAfter(TimeSpan.FromSeconds(90));
-                                    try {count=await input.ReadAsync(buffer,0,buffer.Length,idle.Token);}catch(OperationCanceledException){cancel.ThrowIfCancellationRequested();throw new IOException("Download timed out. Retry resumes the partial archive.");}
-                                }
-                                if(count==0)break;if(have+count>size)throw new InvalidDataException("MW2019 download exceeded expected size.");
-                                await output.WriteAsync(buffer,0,count,cancel);have+=count;network+=count;
-                                Report(progress,"Downloading Modern Warfare (2019)",.8*have/size,have,size,network);
-                            }
-                        }
-                    }
-                }
-                if(have!=size)throw new IOException("MW2019 download ended early. Retry resumes it.");
+                network=await Download(http,ArchiveUrl,archive,size,progress,cancel);
             }
             await Task.Run(()=>Extract(folder,archive,progress,cancel,network),cancel);
             cancel.ThrowIfCancellationRequested();ModernWarfareReloaded.ValidateGame(folder);ModernWarfareReloaded.Prepare(folder);
             File.Delete(pending);File.Delete(archive);File.Delete(meta);
             Report(progress,"Modern Warfare (2019) and CoD Reloaded installed",1,size,size,network);
+        }
+    }
+    internal static async Task<long> Download(HttpClient http,string url,string archive,long size,IProgress<BlackOpsIIInstaller.InstallProgress> progress,CancellationToken cancel,int idleMs=30000,int retryMs=2000,long chunkBytes=67108864) {
+        long network=0;int failures=0;
+        while(true) {
+            cancel.ThrowIfCancellationRequested();long have=File.Exists(archive)?new FileInfo(archive).Length:0;
+            if(have==size)return network;
+            if(have>size)throw new InvalidDataException("Oversized MW2019 partial archive; saved data was preserved.");
+            long end=Math.Min(size-1,have+chunkBytes-1);bool reconnect=false;
+            try {
+                using(var request=new HttpRequestMessage(HttpMethod.Get,url)) {
+                    request.Headers.ExpectContinue=false;request.Headers.Range=new RangeHeaderValue(have,end);
+                    using(var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel)) {
+                        if(response.StatusCode==HttpStatusCode.OK)throw new InvalidDataException("The mirror refused a resume request. Your partial download was preserved; retry when the mirror supports resuming.");
+                        response.EnsureSuccessStatusCode();var range=response.Content.Headers.ContentRange;
+                        if(response.StatusCode!=HttpStatusCode.PartialContent || range==null || range.From!=have || range.To!=end || range.Length!=size || (response.Content.Headers.ContentLength.HasValue && response.Content.Headers.ContentLength.Value!=end-have+1))
+                            throw new InvalidDataException("The mirror returned a changed or invalid download range. Your partial download was preserved.");
+                        using(var input=await response.Content.ReadAsStreamAsync())
+                        using(var output=new FileStream(archive,FileMode.OpenOrCreate,FileAccess.Write,FileShare.Read,1048576,true)) {
+                            if(output.Length!=have)throw new InvalidDataException("The partial download changed while reconnecting.");
+                            output.Position=have;byte[] buffer=new byte[1048576];
+                            while(have<=end) {
+                                int count;
+                                using(var idle=CancellationTokenSource.CreateLinkedTokenSource(cancel)) {
+                                    idle.CancelAfter(idleMs);
+                                    // .NET Framework network reads may ignore their cancellation token.
+                                    // Disposing the response also closes the underlying stalled connection.
+                                    using(idle.Token.Register(()=>response.Dispose())) {
+                                        try {count=await input.ReadAsync(buffer,0,(int)Math.Min(buffer.Length,end-have+1),idle.Token);}
+                                        catch(Exception ex) {
+                                            cancel.ThrowIfCancellationRequested();
+                                            if(idle.IsCancellationRequested)throw new IOException("MW2019 connection stalled.",ex);
+                                            throw;
+                                        }
+                                        cancel.ThrowIfCancellationRequested();
+                                        if(idle.IsCancellationRequested)throw new IOException("MW2019 connection stalled.");
+                                    }
+                                }
+                                if(count==0)throw new IOException("MW2019 connection ended early.");
+                                await output.WriteAsync(buffer,0,count,cancel);have+=count;network+=count;
+                                failures=0;Report(progress,"Downloading Modern Warfare (2019)",.8*have/size,have,size,network);
+                            }
+                            await output.FlushAsync(cancel);
+                        }
+                    }
+                }
+            }catch(Exception ex) {
+                cancel.ThrowIfCancellationRequested();
+                if(ex is InvalidDataException || (!(ex is IOException) && !(ex is HttpRequestException) && !(ex is OperationCanceledException)))throw;
+                if(++failures>5)throw new IOException("The MW2019 mirror is not responding. Your partial download is saved; use Retry to continue.",ex);
+                long saved=File.Exists(archive)?new FileInfo(archive).Length:0;
+                Report(progress,"Connection interrupted; reconnecting ("+failures+"/5)…",.8*saved/size,saved,size,network);
+                reconnect=true;
+            }
+            if(reconnect)await Task.Delay(retryMs,cancel);
         }
     }
     internal static void Extract(string folder,string archive,IProgress<BlackOpsIIInstaller.InstallProgress> progress,CancellationToken cancel,long network=0) {
