@@ -6,6 +6,12 @@ $type=$assembly.GetType('ModernWarfareInstaller',$true)
 $flags=[Reflection.BindingFlags]'Static,NonPublic'
 $root=[string](Join-Path $PSScriptRoot ('test-mw-install-'+[guid]::NewGuid().ToString('N')))
 [IO.Directory]::CreateDirectory($root)|Out-Null
+$install=$type.GetMethod('Install',$flags)
+$startupCancel=[Threading.CancellationTokenSource]::new();$startupCancel.Cancel()
+$startupGame=[string](Join-Path $root 'startup-game')
+$startupTask=$install.Invoke($null,[object[]]@($startupGame,$null,$startupCancel.Token))
+try{$startupTask.GetAwaiter().GetResult();throw 'Expected startup cancellation'}catch{if(!$startupTask.IsCanceled){throw}}
+if(!(Test-Path -LiteralPath (Join-Path $startupGame '.perseus-downloads/mw2019/install.lock'))){throw 'Managed install paths failed before cancellation'}
 function MakeZip([string]$path,[string[]]$names){
  $zip=[IO.Compression.ZipFile]::Open($path,[IO.Compression.ZipArchiveMode]::Create)
  try{foreach($name in $names){$entry=$zip.CreateEntry($name);$writer=[IO.StreamWriter]::new($entry.Open());try{$writer.Write('fixture content - never executed')}finally{$writer.Dispose()}}}finally{$zip.Dispose()}
@@ -23,6 +29,10 @@ $bad=[string](Join-Path $root 'bad.zip');$badGame=[string](Join-Path $root 'bad-
 MakeZip $bad @('package/game_dx12_ship_replay.exe','package/../../escaped.txt')
 $failed=$false;try{$extract.Invoke($null,[object[]]@($badGame,$bad,$null,[Threading.CancellationToken]::None,[long]0))}catch{$failed=$true}
 if(!$failed -or (Test-Path -LiteralPath (Join-Path $badGame 'game_dx12_ship_replay.exe'))){throw 'Unsafe ZIP was not rejected before extraction'}
+$reserved=[string](Join-Path $root 'reserved.zip')
+MakeZip $reserved @('package/game_dx12_ship_replay.exe','package/.perseus-downloads/payload.txt')
+$failed=$false;try{$extract.Invoke($null,[object[]]@($badGame,$reserved,$null,[Threading.CancellationToken]::None,[long]0))}catch{$failed=$true}
+if(!$failed -or (Test-Path -LiteralPath (Join-Path $badGame 'game_dx12_ship_replay.exe'))){throw 'Archive could overwrite managed installer paths'}
 $cancel=[Threading.CancellationTokenSource]::new();$cancel.Cancel()
 $failed=$false;try{$extract.Invoke($null,[object[]]@($badGame,$zipPath,$null,$cancel.Token,[long]0))}catch{$failed=$true}
 if(!$failed){throw 'Cancellation ignored'}

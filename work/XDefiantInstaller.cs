@@ -26,11 +26,11 @@ static class XDefiantInstaller {
     static void Report(IProgress<BlackOpsIIInstaller.InstallProgress> progress,string message,double fraction,long bytes=0,long network=0) {
         if(progress!=null) progress.Report(new BlackOpsIIInstaller.InstallProgress(bytes,ArchiveSize+BattleCatInstaller.PackageSize,network,0,0,message,fraction));
     }
-    internal static string SafePath(string root,string relative) {
+    internal static string SafePath(string root,string relative,bool managedPath=false) {
         if (String.IsNullOrWhiteSpace(relative) || relative.IndexOfAny(new[] {':','\0','\r','\n'})>=0 || Path.IsPathRooted(relative))
             throw new InvalidDataException("Unsafe XDefiant archive path.");
         string[] pieces=relative.Replace('\\','/').Split('/');
-        if(pieces.Any(piece=>piece==".." || piece=="." || piece.StartsWith(".perseus",StringComparison.OrdinalIgnoreCase)))
+        if(pieces.Any(piece=>piece==".." || piece=="." || (!managedPath && piece.StartsWith(".perseus",StringComparison.OrdinalIgnoreCase))))
             throw new InvalidDataException("Unsafe XDefiant archive path.");
         string full=Path.GetFullPath(Path.Combine(root,relative));
         if(!full.StartsWith(Path.GetFullPath(root).TrimEnd('\\','/')+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))

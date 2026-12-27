@@ -16,12 +16,12 @@ static class ModernWarfareInstaller {
         if(progress!=null)progress.Report(new BlackOpsIIInstaller.InstallProgress(ready,total,network,0,0,text,fraction));
     }
     internal static async Task Install(string folder,IProgress<BlackOpsIIInstaller.InstallProgress> progress,CancellationToken cancel) {
-        folder=Path.GetFullPath(folder);string pending=XDefiantInstaller.SafePath(folder,PendingFile);
+        folder=Path.GetFullPath(folder);string pending=XDefiantInstaller.SafePath(folder,PendingFile,true);
         Directory.CreateDirectory(folder);
         if(File.Exists(Path.Combine(folder,ModernWarfareReloaded.GameExecutable)) && !File.Exists(pending)) {
             ModernWarfareReloaded.Prepare(folder);Report(progress,"Existing Modern Warfare installation linked",1,0,0,0);return;
         }
-        string cache=XDefiantInstaller.SafePath(folder,".perseus-downloads/mw2019");Directory.CreateDirectory(cache);
+        string cache=XDefiantInstaller.SafePath(folder,".perseus-downloads/mw2019",true);Directory.CreateDirectory(cache);
         using(var gate=new FileStream(XDefiantInstaller.SafePath(cache,"install.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
         using(var http=new HttpClient(new HttpClientHandler {AllowAutoRedirect=false}) {Timeout=TimeSpan.FromMinutes(2)}) {
             cancel.ThrowIfCancellationRequested();File.WriteAllText(pending,"MW2019 installation in progress.");
