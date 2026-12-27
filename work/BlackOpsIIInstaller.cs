@@ -61,7 +61,7 @@ sealed class BlackOpsIIInstaller {
     };
 
     sealed class Entry {
-        public string Path, Hash, Component, Source, Destination;
+        public string Path, Hash, Component, Source, Destination, Revision;
         public long Size;
         public bool ClientFile;
     }
@@ -119,6 +119,10 @@ sealed class BlackOpsIIInstaller {
     }
 
     static IEnumerable<Entry> ReadEntries(string game,string[] clients) {
+        return ReadClientEntries(game,clients,null,null);
+    }
+
+    static IEnumerable<Entry> ReadClientEntries(string game,string[] clients,Dictionary<string,object> manifests,string revision) {
         var data = GameManifest(game);
         if (game == "hmw") {
             // Horizon shares MWR's base files but supplies its own executable and assets.
@@ -141,10 +145,11 @@ sealed class BlackOpsIIInstaller {
         }
         foreach (string client in clients) {
             var resource = client == "t6" ? "BlackOpsII.Client.json" : client + ".client.json";
-            foreach (var entry in ((object[])ReadManifest(resource)).OfType<object[]>()) {
+            foreach (var entry in ((object[])(manifests != null && manifests.ContainsKey(client) ? manifests[client] : ReadManifest(resource))).OfType<object[]>()) {
                 if (client == "alt-launchers" && (string)entry[0] != "plutonium.exe" &&
                     !(game == "mw3" && (string)entry[0] == "alterware-launcher.exe")) continue;
                 var file = ParseEntry(entry,"client",true);
+                file.Revision = revision;
                 file.Source = client == "iw7-mod" || client == "h1-mod" ? client + "/data/" : client + "/";
                 bool appData = (entry.Length > 3 && Equals(entry[3],"appdata")) ||
                     ((client == "boiii" || client == "s2x") && file.Path.StartsWith("data/",StringComparison.Ordinal)) ||
@@ -193,6 +198,51 @@ sealed class BlackOpsIIInstaller {
             await InstallFiles(root,files,progress,token,clientsOnly).ConfigureAwait(false);
             if (game == "hmw") ApplyHorizonClientSettings(root);
         },token);
+    }
+
+    internal static async Task<Dictionary<string,object>> CurrentClientManifests(string[] clients,CancellationToken token,Action<string> revisionReady) {
+        string revision;
+        using (var request = new HttpRequestMessage(HttpMethod.Get,"https://api.github.com/repos/CBServers/updater/commits/main")) {
+            request.Headers.UserAgent.ParseAdd("PERSEUS/1.0");
+            using (var response = await Client.SendAsync(request,token).ConfigureAwait(false)) {
+                response.EnsureSuccessStatusCode();
+                var data = (Dictionary<string,object>)new JavaScriptSerializer().DeserializeObject(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+                revision = (string)data["sha"];
+                if (!Regex.IsMatch(revision,"^[a-f0-9]{40}$")) throw new InvalidDataException("Invalid client update revision.");
+            }
+        }
+        var result = new Dictionary<string,object>();
+        foreach (string client in clients) {
+            string manifest = client == "iw7-mod" || client == "h1-mod" ? client + "/files.json" : client + ".json";
+            using (var response = await Client.GetAsync("https://raw.githubusercontent.com/CBServers/updater/" + revision + "/updater/" + manifest,token).ConfigureAwait(false)) {
+                response.EnsureSuccessStatusCode();
+                var rows = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 }.DeserializeObject(await response.Content.ReadAsStringAsync().ConfigureAwait(false)) as object[];
+                if (rows == null || !rows.OfType<object[]>().Any()) throw new InvalidDataException("Empty client manifest: " + client);
+                foreach (var row in rows.OfType<object[]>()) ParseEntry(row,"client",true);
+                result.Add(client,rows);
+            }
+        }
+        revisionReady(revision);
+        return result;
+    }
+
+    internal static async Task VerifyCurrentClients(string root,string game,string[] clients,IProgress<InstallProgress> progress,CancellationToken token) {
+        if (game == "hmw") {
+            // Horizon has no upstream client-manifest feed. Verify its executable against
+            // the bundled release manifest, without hashing its 28 GB of map assets.
+            var executable = ReadEntries(game,new string[0]).Where(file => file.Path == "hmw-mod.exe").ToArray();
+            string target = SafePath(root,"hmw-mod.exe");
+            if (File.Exists(target) && HorizonClientHash(File.ReadAllBytes(target)) == "6D2D093E324FD07E784D15571DC7D3B5B4FC34993EB1CB308FE34FE3499B969A") return;
+            await InstallFiles(root,executable,progress,token,true).ConfigureAwait(false);
+            ApplyHorizonClientSettings(root);
+            return;
+        }
+        if (progress != null) progress.Report(new InstallProgress(0,0,0,0,0,"Checking for client updates",0));
+        string revision = null;
+        var manifests = await CurrentClientManifests(clients,token,value => revision = value).ConfigureAwait(false);
+        var files = ReadClientEntries(game,clients,manifests,revision).Where(file => file.ClientFile)
+            .GroupBy(file => file.Destination,StringComparer.OrdinalIgnoreCase).Select(group => group.Last()).ToArray();
+        await InstallFiles(root,files,progress,token,true).ConfigureAwait(false);
     }
 
     internal static void ApplyHorizonClientSettings(string root) {
@@ -440,6 +490,13 @@ sealed class BlackOpsIIInstaller {
     }
 
     static IEnumerable<string> DownloadSources(Entry file) {
+        if (file.ClientFile && file.Revision != null) {
+            yield return "https://media.githubusercontent.com/media/CBServers/updater/" + file.Revision + "/updater/" + file.Source +
+                String.Join("/",file.Path.Split('/').Select(Uri.EscapeDataString)) + "?" + file.Hash;
+            yield return "https://raw.githubusercontent.com/CBServers/updater/" + file.Revision + "/updater/" + file.Source +
+                String.Join("/",file.Path.Split('/').Select(Uri.EscapeDataString)) + "?" + file.Hash;
+            yield break;
+        }
         string encoded = String.Join("/",file.Path.Split('/').Select(Uri.EscapeDataString));
         var mirrors = file.ClientFile ? ClientMirrors
             : file.Source == "ww2_game_files/" ? WorldWarIIMirrors : GameMirrors;

@@ -84,6 +84,15 @@ partial class Launcher {
             mods.SetBounds(width+14,0,width,65);
         };
         Pages.Controls.Add(routes);
+        if (ManagedCod(game)) {
+            var prerequisites = Copy(CodPrerequisites(game.Id),10,Muted);
+            prerequisites.MaximumSize = new Size(900,0);
+            prerequisites.Margin = new Padding(0,0,0,18);
+            Pages.Controls.Add(prerequisites);
+            var repair = Row(Action("Repair client",delegate { StartCatalogDownload(game,CatalogFolder(game),new string[0],true); }));
+            repair.Enabled = !Offline && CatalogDownload == null && Directory.Exists(CatalogFolder(game));
+            Pages.Controls.Add(repair);
+        }
 
         var content = new Panel { Height = 240, Margin = Padding.Empty };
         var details = new SettingsTile(Tactical,Dark,NavyDark,true) { BackColor = Card, Height = 237 };

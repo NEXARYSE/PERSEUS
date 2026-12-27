@@ -140,14 +140,13 @@ partial class Launcher {
         if (game.Horizon && !File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) return false;
         // A missing client can be repaired on Play; it must not hide a saved
         // base-game installation or make users download WWII again.
-        if (game.Id == "mwr" && !File.Exists(Path.Combine(folder,"h1-mod.exe"))) return false;
-        if (game.Id == "mw2r" && !File.Exists(Path.Combine(folder,"h2-mod.exe"))) return false;
         string component = game.RequiredComponents.Length > mode ? game.RequiredComponents[mode]
             : game.Id == "bo3" ? new[] {"sp","mp","zm"}[mode]
             : game.Id == "bo2" && mode == 0 ? "sp" : "base";
         if (File.Exists(Path.Combine(folder,".perseus-install.lock")) &&
             (!BlackOpsIIInstaller.IsInstalled(folder,"base") || !BlackOpsIIInstaller.IsInstalled(folder,component))) return false;
-        return File.Exists(Path.Combine(folder,game.Executables[mode]));
+        return File.Exists(Path.Combine(folder,game.Executables[mode])) || (game.Horizon && File.Exists(Path.Combine(folder,"h1_mp64_ship.exe"))) ||
+            ((game.Id == "bo4" || game.Id == "mw2r") && CodExecutableVariants(game).Any(name => File.Exists(Path.Combine(folder,name))));
     }
 
     bool CatalogReady(CatalogGame game) {
@@ -201,7 +200,7 @@ partial class Launcher {
         }
     }
 
-    async void StartCatalogMode(CatalogGame game,int mode) {
+    async void StartCatalogMode(CatalogGame game,int mode,bool clientVerified = false) {
         if (game.Id == "bf3") {StartVenice(game);return;}
         if (game.Id == "mw2019") {StartModernWarfareReloaded(game);return;}
         if (game.Id == "swbf2") {StartKyber(game);return;}
@@ -217,6 +216,13 @@ partial class Launcher {
                 OpenTarget(start.FileName,start.Arguments);
             }
             catch (Exception ex) { Error("Could not open BattleCat.",ex); }
+            return;
+        }
+        if (ManagedCod(game) && !clientVerified) {
+            if (Offline) { Error("Connect to the internet to verify and update the client before playing.",null); return; }
+            if (CatalogDownload != null) { Error("Wait for the current installation to finish before playing.",null); return; }
+            try { EnsureCodStopped(game); } catch (Exception ex) { Error("Close the game before verifying its client.",ex); return; }
+            StartCatalogDownload(game,folder,new string[0],true,mode);
             return;
         }
         string original = Path.Combine(folder,game.Executables[mode]);
@@ -238,7 +244,11 @@ partial class Launcher {
                 OpenTarget(start.FileName,start.Arguments);
                 return;
             }
-            if (!File.Exists(client)) { OpenTarget(original); return; }
+            if (!File.Exists(client)) {
+                if (ManagedCod(game)) throw new FileNotFoundException("The client is missing. Run Repair client before playing.",client);
+                OpenTarget(original); return;
+            }
+            if (game.Id == "bo4") using (var key = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\Blizzard Entertainment\Battle.net")) {}
             if (game.Horizon) BlackOpsIIInstaller.ApplyHorizonClientSettings(folder);
             if (selected == "plutonium.exe") {
                 StartPlutonium(game,mode,folder,client);
@@ -261,9 +271,42 @@ partial class Launcher {
                 : game.Id == "coduo" ? "+set com_hunkmegs 512 +set r_lodbias -1000"
                 : game.DefaultArguments;
             if (game.ModeArguments.Length > mode) args = (args + " " + game.ModeArguments[mode]).Trim();
+            args = CodPlayerArguments(game.Id,selected,args,Data.PlayerName);
             OpenTarget(client,args);
         } catch (Exception ex) { Error("Could not open the game client.",ex); }
         finally { if (game.WorldWarII) PreparingWorldWarII = false; }
+    }
+
+    static bool ManagedCod(CatalogGame game) {
+        return new[] {"cod1","coduo","cod2","cod4","waw","mw2r","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","bo4","hmw"}.Contains(game.Id);
+    }
+
+    static string[] CodExecutableVariants(CatalogGame game) {
+        return game.Executables.Concat(game.Id == "bo4" ? new[] {"BlackOps4_boot.exe","Black Ops 4 Launcher.exe"}
+            : game.Id == "mw2r" ? new[] {"MW2 Campaign Remastered Launcher.exe"} : new string[0]).Distinct().ToArray();
+    }
+
+    static void EnsureCodStopped(CatalogGame game) {
+        var names = CodExecutableVariants(game).Concat(game.ClientModes).Where(name => name.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))
+            .Select(Path.GetFileNameWithoutExtension).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in names) foreach (var process in System.Diagnostics.Process.GetProcessesByName(name))
+            using (process) { if (!process.HasExited) throw new IOException(game.Title + " or its client is already running."); }
+    }
+
+    internal static string CodPlayerArguments(string game,string executable,string arguments,string playerName) {
+        if (String.IsNullOrWhiteSpace(playerName) || executable == "plutonium.exe" || executable == "alterware-launcher.exe" || game == "mw2r") return arguments;
+        string name = new string(playerName.Where(c => !Char.IsControl(c) && c != '"' && c != '\\' && c != ';').Take(64).ToArray()).Trim();
+        if (name.Length == 0) return arguments;
+        return (arguments + (game == "bo3" || game == "bo4" ? " -name " : " +set name ") + "\"" + name + "\"").Trim();
+    }
+
+    internal static string CodPrerequisites(string id) {
+        string versions = id == "cod1" || id == "coduo" || id == "cod2" ? "2005"
+            : id == "cod4" ? "2005, 2008" : id == "waw" ? "2005, 2008, 2015–2022"
+            : id == "bo2" ? "2010, 2012, 2015–2022" : id == "bo3" ? "2012, 2013, 2015–2022"
+            : id == "mw2r" || id == "bo4" ? "2015–2022" : "2010, 2015–2022";
+        return "Required prerequisites: Microsoft Visual C++ " + versions + "; DirectX June 2010" +
+            (id == "bo3" ? "; Media Feature Pack on Windows N." : ".") + " Install the x86/x64 runtimes required by the client.";
     }
 
     void StartPlutonium(CatalogGame game,int mode,string folder,string launcher) {
@@ -384,7 +427,7 @@ partial class Launcher {
                 : (steamWwii == null ? null : steamWwii.Folder) ?? CatalogFolder(game) }) {
             if (picker.ShowDialog(this) != DialogResult.OK) return;
             string folder = picker.SelectedPath;
-            if (!game.Executables.Any(executable => File.Exists(Path.Combine(folder,executable)))) {
+            if (!CodExecutableVariants(game).Any(executable => File.Exists(Path.Combine(folder,executable)))) {
                 Error("No supported game executable was found in that folder.",null);
                 return;
             }
@@ -610,7 +653,7 @@ partial class Launcher {
 
     string InstallSize(long bytes) { return (bytes/1073741824d).ToString("N2",InterfaceCulture) + " GiB"; }
 
-    async void StartCatalogDownload(CatalogGame game,string destination,string[] components,bool clientsOnly = false) {
+    async void StartCatalogDownload(CatalogGame game,string destination,string[] components,bool clientsOnly = false,int launchMode = -1) {
         if (CatalogDownload != null || Offline) return;
         var cancel = new CancellationTokenSource();
         CatalogDownload = cancel;
@@ -626,6 +669,7 @@ partial class Launcher {
         CatalogDownloadMeter.Fraction = 0;
         CatalogDownloadMeter.Invalidate();
         CatalogDownloadPercent.Text = "0%";
+        bool completed = false;
         try {
             while (true) {
                 cancel.Token.ThrowIfCancellationRequested();
@@ -660,6 +704,11 @@ partial class Launcher {
                         else if (game.Id == "bf4") await WarsawRevampedInstaller.Install(destination,progress,transfer.Token);
                         else if (game.Id == "bf3") await VeniceUnleashedInstaller.Install(destination,progress,transfer.Token);
                         else if (game.BattleCat) await XDefiantInstaller.Install(destination,progress,transfer.Token);
+                        else if (ManagedCod(game)) {
+                            EnsureCodStopped(game);
+                            if (!clientsOnly) await BlackOpsIIInstaller.Install(destination,game.Id,new string[0],components,progress,transfer.Token,false);
+                            await BlackOpsIIInstaller.VerifyCurrentClients(destination,game.Id,game.Clients,progress,transfer.Token);
+                        }
                         else await BlackOpsIIInstaller.Install(destination,game.Id,game.Clients,components,progress,transfer.Token,clientsOnly);
                         break;
                     } catch (OperationCanceledException) {
@@ -690,13 +739,14 @@ partial class Launcher {
                 CatalogDownloadMeter.Invalidate();
                 CatalogDownloadPercent.Text = "100%";
                 CatalogDownloadStatus.Text = game.Title + "  ·  " + T("Installation complete");
+                completed = true;
             }
         } catch (OperationCanceledException) {
             if (!IsDisposed) CatalogDownloadStatus.Text = game.Title + "  ·  " + T("Installation cancelled");
         } catch (Exception ex) {
             if (!IsDisposed) {
                 CatalogDownloadStatus.Text = game.Title + "  ·  " + T("Installation failed");
-                CatalogRetry = delegate { StartCatalogDownload(game,destination,components,clientsOnly); };
+                CatalogRetry = delegate { StartCatalogDownload(game,destination,components,clientsOnly,launchMode); };
                 Error("Installation failed",ex);
             }
         } finally {
@@ -716,6 +766,7 @@ partial class Launcher {
                 ShowPage();
             }
         }
+        if (completed && launchMode >= 0 && !IsDisposed) StartCatalogMode(game,launchMode,true);
     }
 
     void CancelCatalogDownload() {
