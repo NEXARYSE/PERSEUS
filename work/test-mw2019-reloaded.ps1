@@ -1,4 +1,4 @@
-﻿param([string]$ExistingClient)
+param([string]$ExistingClient)
 $ErrorActionPreference='Stop'
 $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $PSScriptRoot 'PERSEUS.exe'))
 $type=$assembly.GetType('ModernWarfareReloaded',$true)
@@ -18,7 +18,7 @@ $prepare=$type.GetMethod('PrepareAt',$flags)
 $path=$prepare.Invoke($null,[object[]]@($game,$client))
 $validate.Invoke($null,[object[]]@($game))
 if((Get-FileHash -LiteralPath $path).Hash -ne $type.GetField('LauncherHash',$flags).GetRawConstantValue()){throw 'Launcher mismatch'}
-if([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion -ne '1.3.0.0'){throw 'MW2019 setup did not deploy CoD Reloaded 1.3.0'}
+if([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion -ne '1.3.1.0'){throw 'MW2019 setup did not deploy CoD Reloaded 1.3.1'}
 if($ExistingClient -and @(Get-ChildItem -LiteralPath $client -Filter 'Cod Reloaded.exe.before-perseus-*').Count -ne 1){throw 'Previous client backup missing'}
 if((Get-FileHash -LiteralPath (Join-Path $client 'XInput9_1_0.dll')).Hash -ne $type.GetField('RuntimeHash',$flags).GetRawConstantValue()){throw 'Runtime mismatch'}
 $config=[IO.File]::ReadAllLines((Join-Path $client 'config.txt'))

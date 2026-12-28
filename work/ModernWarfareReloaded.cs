@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -7,10 +7,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 static class ModernWarfareReloaded {
-    internal const string LauncherVersion="1.3.0.0";
-    internal const string LauncherHash="00B9F5395E5EED59D3E77C92A4F1F41D510FF0808C3C2C09BC291686F6E12C08";
+    internal const string LauncherVersion="1.3.1.0";
+    internal const string LauncherHash="8A024D77D36AB2B7CA4B54521299F9ECA3E180F9EFDE54C02BE37B19121667E0";
     internal const string OriginalLauncherHash="FC3F331ED6577A4033FC7840E9B8339C7E23C7CB94248B18DB2BA4640219D1B6";
-    internal const string RuntimeHash="75897D7412D1C3F7D697654B2DDA2CC0F0DDF3C6627497C0F2C088A579CC4C71";
+    internal const string RuntimeHash="AD5B50E390545E48DEB251F1648704304D88236FA9F77EF903278C1131411A1A";
     internal const string GameExecutable="game_dx12_ship_replay.exe";
     internal static string ClientRoot {get {return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Coldfront","clients","cod-reloaded-mw2019");}}
     internal static string ClientPath {get {return Path.Combine(ClientRoot,"Cod Reloaded.exe");}}
@@ -26,7 +26,7 @@ static class ModernWarfareReloaded {
         string target=XDefiantInstaller.SafePath(root,name);
         if(File.Exists(target)) {
             string current=Digest(target);
-            bool knownOlder=name=="Cod Reloaded.exe" ? new[] {OriginalLauncherHash,"1EFF8578C7A8668277E39740FFB8FBD79EB9F2B3F47DE371EE1B88639271846D","883787E29577014CEDA6186886FDD79CB9163C7C38DD808F05D57E9AF55FC0E9","3C8CA4146DD1147166EAF85A0D100118E02CBF761945C01E941DA23423062D54","D21FF11AC40E717BE213ED3F116D89B4F4A2549234A0B091CF480E4551D97A05","E6329639E56451CFD2B7081514CD221697F65A6452D04BB520A8EEC78BA9E1C4","59CA569E6928C2BDF827D524293C0365D1193D9AC5E7CE970A5C073071AF2712","4BD5BE57C6EB9EEC30DD4181875EB996C988B43A9288F71730BECA2B204DCE89","1ED623C435527FB323A4D3C4A1D1DA6BB41201E90627D2AED569F3CFB39C40E4","DDECCD65336C12637F073D3CE806DB6FE020A38EC16B15751FFD020069269FF4","E4AC525E5A7356C37082E8028290D7C9B46074B38D7E6D2F5A04A8BB53C6EDA1"}.Contains(current) : name=="XInput9_1_0.dll" && current=="3843CCF4C1D526532659CD980D45F6D5D7027C25A0B6D5746657C3D6210175CD";
+            bool knownOlder=name=="Cod Reloaded.exe" ? new[] {OriginalLauncherHash,"8C253D1393DA20AB93E4049D932AD3B7500BAACB9213D87264A9E9AF85EA8AAA","1EFF8578C7A8668277E39740FFB8FBD79EB9F2B3F47DE371EE1B88639271846D","883787E29577014CEDA6186886FDD79CB9163C7C38DD808F05D57E9AF55FC0E9","3C8CA4146DD1147166EAF85A0D100118E02CBF761945C01E941DA23423062D54","D21FF11AC40E717BE213ED3F116D89B4F4A2549234A0B091CF480E4551D97A05","E6329639E56451CFD2B7081514CD221697F65A6452D04BB520A8EEC78BA9E1C4","59CA569E6928C2BDF827D524293C0365D1193D9AC5E7CE970A5C073071AF2712","4BD5BE57C6EB9EEC30DD4181875EB996C988B43A9288F71730BECA2B204DCE89","1ED623C435527FB323A4D3C4A1D1DA6BB41201E90627D2AED569F3CFB39C40E4","DDECCD65336C12637F073D3CE806DB6FE020A38EC16B15751FFD020069269FF4","E4AC525E5A7356C37082E8028290D7C9B46074B38D7E6D2F5A04A8BB53C6EDA1"}.Contains(current) : name=="XInput9_1_0.dll" && (current=="3843CCF4C1D526532659CD980D45F6D5D7027C25A0B6D5746657C3D6210175CD" || current=="75897D7412D1C3F7D697654B2DDA2CC0F0DDF3C6627497C0F2C088A579CC4C71");
             Version installed;
             if(name=="Cod Reloaded.exe" && Version.TryParse(FileVersionInfo.GetVersionInfo(target).FileVersion,out installed) && installed<new Version(LauncherVersion)) knownOlder=true;
             if(current==hash || !knownOlder)return;
@@ -46,8 +46,8 @@ static class ModernWarfareReloaded {
         if(folder.IndexOfAny(new[] {'\r','\n'})>=0)throw new ArgumentException("Invalid game folder.");
         XDefiantInstaller.SafePath(root,"Cod Reloaded.exe");Directory.CreateDirectory(root);
         using(var gate=new FileStream(XDefiantInstaller.SafePath(root,"setup.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)) {
-            Deploy(root,"Cod Reloaded.exe","mw2019.CodReloaded.exe",606720,LauncherHash);
-            Deploy(root,"XInput9_1_0.dll","mw2019.XInput9_1_0.dll",25986048,RuntimeHash);
+            Deploy(root,"Cod Reloaded.exe","mw2019.CodReloaded.exe",607744,LauncherHash);
+            Deploy(root,"XInput9_1_0.dll","mw2019.XInput9_1_0.dll",26041856,RuntimeHash);
             string config=XDefiantInstaller.SafePath(root,"config.txt");
             var lines=File.Exists(config)?File.ReadAllLines(config).ToList():new List<string>();
             lines.RemoveAll(line=>String.Equals(line.Split(new[] {'='},2)[0].Trim(),"mw2019_folder",StringComparison.OrdinalIgnoreCase));
