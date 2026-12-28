@@ -9,3 +9,9 @@ The game page lists prerequisites and offers Repair client separately from full 
 HorizonMW has no live client-manifest feed in CB. Its executable is checked against the bundled release, including PERSEUS's recognized settings variant. Its map assets are not rehashed on every launch. MW19 continues its existing CoD Reloaded preparation/native update flow. WWII and unavailable Cold War support are unchanged.
 
 Validation: `work/build.ps1` compiles and runs the launcher self-test. Run `powershell.exe -NoProfile -File work/test-cod-prelaunch.ps1` for live retrieval and validation of all 15 supported client manifests, immutable payload URLs, name arguments, aliases, prerequisite listings, missing/corrupted-file repair, backups, reuse of valid files and cancellation. The repair fixture uses real upstream Lua data; no game or third-party client executable runs. `work/test-bo4-client.ps1` retains the bundled-manifest regression checks. These tests do not establish that the reported BO4 runtime crash is fixed on the affected player's computer.
+
+## MW19 / CoD Reloaded 1.2.7
+
+The bundled MW19 launcher is now 1.2.7.0. Its existing `--mw2019` integration selects Modern Warfare after startup; ordinary startup without this flag retains the native default. The patch script verifies the source executable's SHA-256 and checks that only the startup constructor changes. The runtime DLL is unchanged. Original 1.2.7 and known previous bundled launchers migrate with executable backups, preserving configuration, access checks and game profiles. Unknown future native versions remain untouched.
+
+Validation: build/self-test; fresh setup; migrations from original 1.2.7 and PERSEUS's corrected 1.2.6; settings/profile preservation and repeat-deployment checks. The installed corrected 1.2.7 client was opened with the production start information and visually confirmed on the Modern Warfare page with eight MW19 servers.
