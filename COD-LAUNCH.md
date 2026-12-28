@@ -1,4 +1,4 @@
-# Call of Duty client preparation
+﻿# Call of Duty client preparation
 
 Play now checks the current CBServers client manifest and verifies every client file before launching CoD 1, United Offensive, CoD 2, CoD 4, World at War, MW2, MW2 Campaign Remastered, Black Ops, MW3, BO2, Ghosts, Advanced Warfare, BO3, Infinite Warfare, Modern Warfare Remastered and BO4. Missing or changed files are downloaded and checked by size and checksum. Existing changed files receive the installer's original-file backup. Full game depots are not rehashed on every Play.
 
@@ -10,8 +10,8 @@ HorizonMW has no live client-manifest feed in CB. Its executable is checked agai
 
 Validation: `work/build.ps1` compiles and runs the launcher self-test. Run `powershell.exe -NoProfile -File work/test-cod-prelaunch.ps1` for live retrieval and validation of all 15 supported client manifests, immutable payload URLs, name arguments, aliases, prerequisite listings, missing/corrupted-file repair, backups, reuse of valid files and cancellation. The repair fixture uses real upstream Lua data; no game or third-party client executable runs. `work/test-bo4-client.ps1` retains the bundled-manifest regression checks. These tests do not establish that the reported BO4 runtime crash is fixed on the affected player's computer.
 
-## MW19 / CoD Reloaded 1.2.7
+## MW19 / CoD Reloaded 1.3.0
 
-The bundled MW19 launcher is now 1.2.7.0. Its existing `--mw2019` integration selects Modern Warfare after startup; ordinary startup without this flag retains the native default. The patch script verifies the source executable's SHA-256 and checks that only the startup constructor changes. The runtime DLL is unchanged. Original 1.2.7 and known previous bundled launchers migrate with executable backups, preserving configuration, access checks and game profiles. Unknown future native versions remain untouched.
+The bundled MW19 launcher is now 1.3.0.0. Its `--mw2019` integration selects Modern Warfare after startup. The patch script verifies the original source executable SHA-256 and checks that only the startup constructor changes. The runtime DLL is unchanged. Original 1.3.0, recognized previous bundled clients, and other clients with an older file version migrate with executable backups. Configuration, access checks and game profiles are preserved. Unknown newer versions remain untouched.
 
-Validation: build/self-test; fresh setup; migrations from original 1.2.7 and PERSEUS's corrected 1.2.6; settings/profile preservation and repeat-deployment checks. The installed corrected 1.2.7 client was opened with the production start information and visually confirmed on the Modern Warfare page with eight MW19 servers.
+New installations and upgrades share the same production start-info factory, which passes `--mw2019` and uses the installed client directory. Validation: build/self-test; fresh setup; migrations from original 1.3.0 and PERSEUS's corrected 1.2.7; settings/profile preservation and repeat-deployment checks; version fixtures proving an unlisted older release upgrades with a verified backup and a newer version is preserved. The installed corrected 1.3.0 client was visually confirmed on the Modern Warfare page with four MW19 servers. No gameplay test is claimed.

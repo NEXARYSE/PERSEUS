@@ -18,7 +18,7 @@ $prepare=$type.GetMethod('PrepareAt',$flags)
 $path=$prepare.Invoke($null,[object[]]@($game,$client))
 $validate.Invoke($null,[object[]]@($game))
 if((Get-FileHash -LiteralPath $path).Hash -ne $type.GetField('LauncherHash',$flags).GetRawConstantValue()){throw 'Launcher mismatch'}
-if([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion -ne '1.2.7.0'){throw 'MW2019 setup did not deploy CoD Reloaded 1.2.7'}
+if([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion -ne '1.3.0.0'){throw 'MW2019 setup did not deploy CoD Reloaded 1.3.0'}
 if($ExistingClient -and @(Get-ChildItem -LiteralPath $client -Filter 'Cod Reloaded.exe.before-perseus-*').Count -ne 1){throw 'Previous client backup missing'}
 if((Get-FileHash -LiteralPath (Join-Path $client 'XInput9_1_0.dll')).Hash -ne $type.GetField('RuntimeHash',$flags).GetRawConstantValue()){throw 'Runtime mismatch'}
 $config=[IO.File]::ReadAllLines((Join-Path $client 'config.txt'))
@@ -28,4 +28,6 @@ $before=(Get-Item -LiteralPath $path).LastWriteTimeUtc
 $prepare.Invoke($null,[object[]]@($game,$client))|Out-Null
 if((Get-Item -LiteralPath $path).LastWriteTimeUtc -ne $before){throw 'Existing runtime overwritten'}
 if([IO.File]::ReadAllText((Join-Path $game 'profile.txt')) -ne 'existing progress'){throw 'Profile changed'}
+$start=$type.GetMethod('StartInfoAt',$flags).Invoke($null,[object[]]@($game,$client))
+if($start.Arguments -ne '--mw2019' -or $start.WorkingDirectory -ne $client -or $start.FileName -ne $path){throw 'Production startup route does not select the MW19 screen'}
 Write-Output 'PASS: supplied launcher/DLL hashes, MW2019 validation, folder linking, preserved settings/profiles, idempotent deployment. No executable was run.'
