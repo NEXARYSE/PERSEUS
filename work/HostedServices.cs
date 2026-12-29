@@ -175,32 +175,116 @@ partial class Launcher {
         if (!UpdateHashMatches(stage,asset.digest)) throw new InvalidDataException("The update failed its SHA-256 check.");
     }
 
+    sealed class UpdateReceipt {
+        public string target {get;set;} public string digest {get;set;} public string previousDigest {get;set;}
+        public int helperPid {get;set;}
+    }
+    static string UpdateStagePath(string target) { return Path.GetFullPath(target)+".perseus.pending"; }
+    static string UpdateBackupPath(string target) { return Path.GetFullPath(target)+".perseus.previous"; }
+    static void CheckUpdatePath(string path) {
+        for(var parent=new DirectoryInfo(Path.GetDirectoryName(path));parent!=null;parent=parent.Parent)
+            if(parent.Exists && (parent.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("Updates cannot use linked folders.");
+        if(File.Exists(path) && (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException("Updates cannot replace linked files.");
+    }
+    static string UpdateWorkDirectory(string target) {
+        string key;
+        using(var sha=SHA256.Create())key=BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(target).ToUpperInvariant()))).Replace("-","");
+        string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Coldfront","updates",key);
+        CheckUpdatePath(Path.Combine(path,"update.lock"));Directory.CreateDirectory(path);return path;
+    }
+    static string ShaDigest(string path) { return "sha256:"+LauncherContent.FileHash(path); }
+    static void WriteUpdateReceipt(string directory,UpdateReceipt receipt) {
+        string path=Path.Combine(directory,"receipt.json"),temp=path+".part";CheckUpdatePath(path);CheckUpdatePath(temp);
+        File.WriteAllText(temp,new JavaScriptSerializer().Serialize(receipt));
+        if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+    }
     static int ApplyDownloadedUpdate(string pid,string target,string stage,string digest) {
         try {
             int processId;
             if (!Int32.TryParse(pid,out processId) || processId <= 0 ||
                 !Path.IsPathRooted(target) || !Path.IsPathRooted(stage) ||
-                !String.Equals(Path.GetDirectoryName(target),Path.GetDirectoryName(stage),StringComparison.OrdinalIgnoreCase) ||
-                !Path.GetFileName(stage).StartsWith(".perseus-update-",StringComparison.Ordinal) ||
+                !String.Equals(UpdateStagePath(target),Path.GetFullPath(stage),StringComparison.OrdinalIgnoreCase) ||
                 !File.Exists(target) || !UpdateHashMatches(stage,digest)) return 2;
+            CheckUpdatePath(target);CheckUpdatePath(stage);CheckUpdatePath(UpdateBackupPath(target));
+            string directory=UpdateWorkDirectory(target);
+            string helper=Path.Combine(directory,"PERSEUS.updater.exe");
+            if(!String.Equals(Path.GetFullPath(Application.ExecutablePath),helper,StringComparison.OrdinalIgnoreCase))return 2;
             Process previous;
             try { previous = Process.GetProcessById(processId); }
             catch (ArgumentException) { previous = null; }
             using (previous) {
                 if (previous != null && !previous.WaitForExit(30000)) return 3;
             }
-            string backup = stage + ".previous";
-            File.Replace(stage,target,backup);
-            try { using (Process.Start(new ProcessStartInfo(target) { WorkingDirectory = Path.GetDirectoryName(target) })) {} }
-            catch {
-                File.Replace(backup,target,null);
-                throw;
+            using(var lease=new FileStream(Path.Combine(directory,"update.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)) {
+                string backup=UpdateBackupPath(target);
+                // One rollback copy per installed launcher, never one per update.
+                if(File.Exists(backup))throw new IOException("An earlier update still needs to finish. Restart PERSEUS before updating again.");
+                var receipt=new UpdateReceipt{target=Path.GetFullPath(target),digest=digest,previousDigest=ShaDigest(target),helperPid=Process.GetCurrentProcess().Id};
+                WriteUpdateReceipt(directory,receipt);
+                File.Replace(stage,target,backup);
+                try {
+                    using(var launched=Process.Start(new ProcessStartInfo(target){WorkingDirectory=Path.GetDirectoryName(target),UseShellExecute=true})) {
+                        if(launched==null)throw new IOException("The updated launcher did not start.");
+                        if(launched.WaitForExit(5000) && launched.ExitCode!=0)throw new IOException("The updated launcher exited before startup completed.");
+                    }
+                } catch {
+                    if(UpdateHashMatches(backup,receipt.previousDigest)) {
+                        File.Replace(backup,target,null);
+                        File.Delete(Path.Combine(directory,"receipt.json"));
+                        using(Process.Start(new ProcessStartInfo(target){WorkingDirectory=Path.GetDirectoryName(target),UseShellExecute=true})) {}
+                    }
+                    throw;
+                }
             }
             return 0;
         } catch (Exception ex) {
             MessageBox.Show("PERSEUS could not apply the update. " + ex.Message,"PERSEUS",MessageBoxButtons.OK,MessageBoxIcon.Error);
             return 1;
         }
+    }
+
+    static async Task FinishLauncherUpdate() {
+        await FinishLauncherUpdateAt(Application.ExecutablePath);
+        // The old updater did not leave receipts. Recognize only exact shipped
+        // 1.0.66/1.0.67 bytes and its generated filenames, never user's EXEs.
+        await Task.Run(()=>CleanupLegacyUpdateFiles(Application.ExecutablePath));
+    }
+    internal static void CleanupLegacyUpdateFiles(string target) {
+        var known=new[]{"e971fdb11a473aefabb73c5b590db5a6f14732a407f1e3e2b2e65d45da04f577",
+            "54c55c6a1a59775835ab7a95a9c14cee0e41b3363a53b6609470e3273874a54b"};
+        foreach(var directory in new[]{Path.GetDirectoryName(target),Path.GetTempPath()}.Distinct(StringComparer.OrdinalIgnoreCase)) {
+            try {
+                foreach(string path in Directory.GetFiles(directory,"*perseus-update-*",SearchOption.TopDirectoryOnly)) {
+                    string name=Path.GetFileName(path);
+                    if(!System.Text.RegularExpressions.Regex.IsMatch(name,@"\A(?:perseus-update-[a-f0-9]{32}\.exe|\.perseus-update-[a-f0-9]{32}\.tmp\.previous)\z"))continue;
+                    try {CheckUpdatePath(path);if(known.Contains(LauncherContent.FileHash(path)))File.Delete(path);}
+                    catch(IOException){}catch(UnauthorizedAccessException){}
+                }
+            } catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+    }
+    internal static async Task FinishLauncherUpdateAt(string target) {
+        try {
+            string directory=UpdateWorkDirectory(target),receiptPath=Path.Combine(directory,"receipt.json");
+            if(!File.Exists(receiptPath))return;
+            CheckUpdatePath(receiptPath);
+            if(new FileInfo(receiptPath).Length>8192)return;
+            var receipt=new JavaScriptSerializer().Deserialize<UpdateReceipt>(File.ReadAllText(receiptPath));
+            if(receipt==null || !String.Equals(receipt.target,target,StringComparison.OrdinalIgnoreCase) || !UpdateHashMatches(target,receipt.digest))return;
+            for(int attempt=0;attempt<100;attempt++) {
+                try {
+                    using(var lease=new FileStream(Path.Combine(directory,"update.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)) {
+                        string backup=UpdateBackupPath(target),helper=Path.Combine(directory,"PERSEUS.updater.exe"),stage=UpdateStagePath(target);
+                        CheckUpdatePath(backup);CheckUpdatePath(helper);CheckUpdatePath(stage);
+                        if(File.Exists(backup)) {if(!UpdateHashMatches(backup,receipt.previousDigest))return;File.Delete(backup);}
+                        if(File.Exists(helper))File.Delete(helper);
+                        if(File.Exists(stage)) {if(!UpdateHashMatches(stage,receipt.digest))return;File.Delete(stage);}
+                        File.Delete(receiptPath);return;
+                    }
+                } catch(IOException) {}
+                await Task.Delay(100);
+            }
+        } catch(IOException) {} catch(UnauthorizedAccessException) {} catch(ArgumentException) {} catch(InvalidOperationException) {}
     }
 
     bool checkingForUpdates;
@@ -212,6 +296,7 @@ partial class Launcher {
         if (checkingForUpdates) return;
         checkingForUpdates = true;
         string stage = null;
+        FileStream updateLease=null;
         bool handedOff = false;
         bool downloading = false;
         try {
@@ -243,7 +328,11 @@ partial class Launcher {
                 return;
             }
             string target = Application.ExecutablePath;
-            stage = Path.Combine(Path.GetDirectoryName(target),".perseus-update-" + Guid.NewGuid().ToString("N") + ".tmp");
+            string updateDirectory=UpdateWorkDirectory(target);
+            updateLease=new FileStream(Path.Combine(updateDirectory,"update.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+            if(File.Exists(UpdateBackupPath(target)))throw new IOException("Restart PERSEUS to finish the previous update first.");
+            stage=UpdateStagePath(target);CheckUpdatePath(stage);
+            if(File.Exists(stage))File.Delete(stage);
             using (var progressWindow = CatalogDialog("PERSEUS update",480,166)) {
                 progressWindow.ControlBox = false;
                 var status = new Label { Text = "Downloading PERSEUS " + latest, AutoSize = false,
@@ -264,8 +353,8 @@ partial class Launcher {
             if (IsDisposed || CatalogDownload != null || Offline) return;
             if (MessageBox.Show(this,String.Format("PERSEUS {0} is ready. Restart to install the update?",latest),
                 Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information) != DialogResult.Yes) return;
-            string helper = Path.Combine(Path.GetTempPath(),"perseus-update-" + Guid.NewGuid().ToString("N") + ".exe");
-            File.Copy(target,helper);
+            string helper=Path.Combine(updateDirectory,"PERSEUS.updater.exe");CheckUpdatePath(helper);
+            File.Copy(target,helper,true);
             using (var process = Process.GetCurrentProcess()) {
                 var args = String.Format("--apply-update {0} \"{1}\" \"{2}\" {3}",process.Id,target,stage,asset.digest);
                 using (Process.Start(new ProcessStartInfo(helper,args) { UseShellExecute = false, CreateNoWindow = true })) {}
@@ -276,6 +365,7 @@ partial class Launcher {
             if ((manual || downloading) && !IsDisposed) Error(downloading ? "Could not download the PERSEUS update." :
                 T("Could not check GitHub for updates."),ex);
         } finally {
+            if(updateLease!=null)updateLease.Dispose();
             if (!handedOff && stage != null) {
                 try { File.Delete(stage); } catch (IOException) {} catch (UnauthorizedAccessException) {}
             }

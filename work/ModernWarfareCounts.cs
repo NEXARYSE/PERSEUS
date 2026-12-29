@@ -25,24 +25,18 @@ partial class Launcher {
         }return players;
     }
     async Task RefreshModernWarfareCount() {
-        try {
-            using(var request=new HttpRequestMessage(HttpMethod.Post,ModernWarfareServerFeed)) {
-                request.Content=new StringContent("1",Encoding.UTF8,"text/plain");
-                request.Headers.ExpectContinue=false;
-                using(var response=await PlayerCountsClient.SendAsync(request)) {
-                    response.EnsureSuccessStatusCode();ModernWarfarePlayers=ReadModernWarfarePlayers(await response.Content.ReadAsStringAsync());ModernWarfareCountLive=true;
-                }
-            }
-        }catch(HttpRequestException){ModernWarfareCountLive=false;}catch(TaskCanceledException){ModernWarfareCountLive=false;}
-        catch(FormatException){ModernWarfareCountLive=false;}catch(ArgumentException){ModernWarfareCountLive=false;}catch(InvalidOperationException){ModernWarfareCountLive=false;}
+        if (!SteamChartsPollDue("2000950")) return;
+        ModernWarfarePlayers=await FetchSteamChartsPlayers("2000950");
+        ModernWarfareCountLive=ModernWarfarePlayers.HasValue;
     }
     void UpdateModernWarfareBadges(Panel card) {
         var badges=card.Controls.OfType<PlayerCountBadge>().ToArray();if(badges.Length!=2)return;
-        badges[0].SetCount((ModernWarfarePlayers ?? 0)+1,InterfaceCulture,Offline || !ModernWarfareCountLive);
+        if (!Offline && ModernWarfareCountLive && ModernWarfarePlayers.HasValue) badges[0].SetCount(ModernWarfarePlayers.Value,InterfaceCulture);
+        else badges[0].SetUnavailable();
         long launcher;bool launcherAvailable=!Offline && LauncherCounts.TryGetValue("mw2019",out launcher);
         if(launcherAvailable)badges[1].SetCount(LauncherCounts["mw2019"],InterfaceCulture);
         badges[0].Location=new Point(11,10);badges[1].Location=new Point(badges[0].Right+3,10);
         badges[0].Visible=true;badges[1].Visible=launcherAvailable;
-        NavigationHints.SetToolTip(badges[0],"Live player count");NavigationHints.SetToolTip(badges[1],"In launcher");
+        NavigationHints.SetToolTip(badges[0],null);NavigationHints.SetToolTip(badges[1],"In launcher");
     }
 }

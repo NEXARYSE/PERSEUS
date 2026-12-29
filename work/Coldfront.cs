@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.66";
+    public const string Version = "1.0.68";
 }
 
 public class LauncherData {
@@ -129,6 +129,8 @@ partial class Launcher : Form {
         BlackOpsIIInstaller.EnableEmbeddedHasher();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        if (args.Length == 2 && args[0] == "--import-content") { LauncherContent.ImportArchive(args[1]); return; }
+        if (!LauncherContent.EnsureReady(HasFlag(args,"--offline") || HasFlag(args,"-offline"))) return;
         if (args.Length == 2 && args[0] == "--verify-bo2") {
             BlackOpsIIInstaller.VerifySample(args[1]);
             return;
@@ -221,7 +223,8 @@ partial class Launcher : Form {
                 }) || covers[0].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     coverById("bo2").Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     !coverById("mw2019").Controls.OfType<Button>().First().Enabled ||
-                    coverById("cw").Controls.OfType<Button>().First().Enabled ||
+                    !coverById("cw").Controls.OfType<Button>().First().Enabled ||
+                    coverById("cw").Controls.OfType<Button>().First().Text != probe.T("Setup") ||
                     !coverById("bf1").Controls.OfType<Button>().First().Enabled ||
                     coverById("bf1").Controls.OfType<Button>().First().Text != probe.T("Setup") ||
                     !coverById("bf3").Controls.OfType<Button>().First().Enabled ||
@@ -537,7 +540,8 @@ partial class Launcher : Form {
                 var tacticalBanner = probe.Pages.Controls.OfType<WallpaperPanel>().First();
                 var heroAction = probe.HomeAction;
                 if (tacticalBanner.Height != 380 || heroAction.Right != tacticalBanner.Width - 32 ||
-                    heroAction.Text != probe.T("COMING SOON") || heroAction.Enabled || probe.SidebarFrame.Width != 84) Environment.Exit(49);
+                    heroAction.Text != probe.T("Setup") || !heroAction.Enabled || probe.SidebarFrame.Width != 84 ||
+                    CatalogClientLabel(LauncherCatalog[probe.FeaturedGame]) != "T9") Environment.Exit(49);
                 if (probe.MaximizeWindowButton.Text != "\uE922" || probe.MaximizeWindowButton.Width != 36 ||
                     probe.WindowTitleBar.Padding.Right != 15) Environment.Exit(54);
                 using (var shot = new Bitmap(probe.Width,probe.Height)) {
@@ -864,13 +868,11 @@ partial class Launcher : Form {
                             if (child is LauncherButton && child.Text == probe.T("Play")) play = (LauncherButton)child;
                     if (play == null) Environment.Exit(27);
                     if (probe.HomeAction.Text != probe.T("Play")) Environment.Exit(82);
-                    probe.BeginInvoke((Action)delegate {
-                        var picker = Application.OpenForms.Cast<Form>().Last();
-                        if (picker.Controls.OfType<Panel>().Count(tile => tile.Controls.OfType<RadioButton>().Any()) != 3 ||
-                            picker.Controls.OfType<CheckBox>().Count() != 1) Environment.Exit(105);
-                        picker.DialogResult = DialogResult.Cancel;
-                    });
+                    if (File.Exists(marker)) File.Delete(marker);
+                    int formsBeforePlay = Application.OpenForms.Count;
                     probe.HomeAction.PerformClick();
+                    for (int attempt=0; attempt<30 && !File.Exists(marker); attempt++) System.Threading.Thread.Sleep(50);
+                    if (!File.Exists(marker) || Application.OpenForms.Count != formsBeforePlay) Environment.Exit(105);
                     probe.OpenGamePage(LauncherCatalog.Last());
                     if (probe.RenderedPage != "Game" || !probe.Pages.Controls.OfType<WallpaperPanel>().Any()) Environment.Exit(116);
                     probe.Play();
@@ -1001,7 +1003,7 @@ partial class Launcher : Form {
             }
             app.ShowPage();
             app.Load += delegate { app.PlaceStartupWindow(); };
-            app.Shown += delegate { app.CheckGitHubUpdate(false); app.RefreshDiscordPresence(); };
+            app.Shown += async delegate { await FinishLauncherUpdate(); app.CheckGitHubUpdate(false); app.RefreshDiscordPresence(); };
             app.FormClosed += delegate { app.StopDiscordPresence(); };
             Application.Run(app);
         }
@@ -2797,6 +2799,7 @@ class ContentPanel : Panel {
             return parameters;
         }
     }
+
     public ContentPanel(bool tactical,bool dark,bool navyDark,bool reduceMotion) {
         Tactical = tactical;
         Dark = dark;
@@ -2920,12 +2923,12 @@ class WallpaperPanel : Panel {
     }
 
     internal static Bitmap LoadArtwork(string resource) {
-        using (var stream = typeof(WallpaperPanel).Assembly.GetManifestResourceStream(resource))
+        using (var stream = LauncherContent.Open(resource))
         using (var image = Image.FromStream(stream)) return new Bitmap(image);
     }
 
     internal static Bitmap LoadOptionalArtwork(string resource) {
-        using (var stream = typeof(WallpaperPanel).Assembly.GetManifestResourceStream(resource)) {
+        using (var stream = LauncherContent.Open(resource)) {
             if (stream == null) return null;
             using (var image = Image.FromStream(stream)) return new Bitmap(image);
         }

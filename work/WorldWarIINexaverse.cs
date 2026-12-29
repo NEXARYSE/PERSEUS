@@ -42,7 +42,7 @@ static class WorldWarIIReloaded {
             throw new IOException("Close Cod Reloaded before opening it again through PERSEUS.");
         Safe(exe);
         if (!File.Exists(exe) || Digest(exe) != Hash) Replace(exe,delegate(string temp) {
-            using (var resource = typeof(WorldWarIIReloaded).Assembly.GetManifestResourceStream("Cod.Reloaded.exe"))
+            using (var resource = LauncherContent.Open("Cod.Reloaded.exe"))
             using (var output = File.Create(temp)) {
                 if (resource == null) throw new InvalidDataException("The supplied Cod Reloaded package is missing.");
                 resource.CopyTo(output);
@@ -103,10 +103,11 @@ partial class Launcher {
 
     static System.Diagnostics.ProcessStartInfo WorldWarIIRuntimeStartInfo(string folder,int mode) {
         if (mode < 0 || mode > 2) throw new ArgumentOutOfRangeException("mode");
-        string runtime = WorldWarIIReloaded.Prepare(folder);
-        // Cod Reloaded chooses Multiplayer/Zombies from its server cards. Its
-        // command line has no supported game-mode or game-directory switches.
-        return new System.Diagnostics.ProcessStartInfo(runtime) { WorkingDirectory = Path.GetDirectoryName(runtime), UseShellExecute = true };
+        string runtime = Path.Combine(folder,"s2x.exe");
+        if (!File.Exists(runtime)) throw new FileNotFoundException("The S2x client is missing. Repair the client first.",runtime);
+        string arguments = mode == 0 ? "-singleplayer" : mode == 2 ? "-zombies +zombiesMode 1" : "-multiplayer";
+        arguments = "-noupdate " + arguments;
+        return new System.Diagnostics.ProcessStartInfo(runtime,arguments) { WorkingDirectory = folder, UseShellExecute = true };
     }
 
     static void RetireWorldWarIILegacyRules(string root) {
@@ -114,6 +115,12 @@ partial class Launcher {
             "ww2-nexaverse-rules.lua","-- Nexaverse client rules, extracted from the user-supplied launcher.");
         BlackOpsIIInstaller.RetireWorldWarIIManagedFile(root,"data/ui_scripts/mp/perseus_servers/__init__.lua",
             "ww2-nexaverse-servers.lua","-- PERSEUS retired the community-only visibility filter.");
+        BlackOpsIIInstaller.RetireWorldWarIIManagedFile(root,"ui_scripts/mp/nexaverse/__init__.lua",
+            "ww2-nexaverse-rules.lua","-- Nexaverse client rules.");
+        BlackOpsIIInstaller.RetireWorldWarIIManagedFile(root,"data/scripts/mp/nexaverse_xp.gsc",
+            "ww2-nexaverse-xp.gsc","// Nexaverse XP rule:");
+        BlackOpsIIInstaller.RetireWorldWarIIManagedFile(root,"data/ui_scripts/mp/patches/unlocks.lua",
+            "ww2-unlocks.lua",null);
     }
 
     // The Nexaverse feed uses numeric IDs and a separate game port, unlike the public feed.
@@ -153,7 +160,7 @@ partial class Launcher {
     }
 
     static string WorldWarIIResource(string resource) {
-        using (var stream = typeof(Launcher).Assembly.GetManifestResourceStream(resource)) {
+        using (var stream = LauncherContent.Open(resource)) {
             if (stream == null) throw new IOException("Missing WWII client resource: " + resource);
             using (var reader = new StreamReader(stream)) return reader.ReadToEnd();
         }

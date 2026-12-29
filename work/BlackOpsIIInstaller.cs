@@ -46,8 +46,10 @@ sealed class BlackOpsIIInstaller {
         "https://cdn-weu.cbservers.xyz/"
     };
     static readonly string[] WorldWarIIMirrors = {
-        "http://194.156.89.66:27081/",
-        "http://66.55.64.204:12196/"
+        "https://cdn-na.cbservers.dev/",
+        "https://cdn-eu.cbservers.dev/",
+        "https://cdn-na.cbservers.xyz/",
+        "https://cdn-weu.cbservers.xyz/"
     };
     static readonly string[] ClientMirrors = {
         "https://cdn-na.cbservers.dev/updater/",
@@ -113,7 +115,7 @@ sealed class BlackOpsIIInstaller {
     }
 
     static object ReadManifest(string resource) {
-        using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream(resource))
+        using (var stream = LauncherContent.Open(resource))
         using (var reader = new StreamReader(stream))
             return new JavaScriptSerializer().DeserializeObject(reader.ReadToEnd());
     }
@@ -243,6 +245,21 @@ sealed class BlackOpsIIInstaller {
         var files = ReadClientEntries(game,clients,manifests,revision).Where(file => file.ClientFile)
             .GroupBy(file => file.Destination,StringComparer.OrdinalIgnoreCase).Select(group => group.Last()).ToArray();
         await InstallFiles(root,files,progress,token,true).ConfigureAwait(false);
+        if (game == "ww2") {
+            string target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"s2x");
+            foreach (var file in files.Where(entry => entry.Path.StartsWith("data/",StringComparison.Ordinal))) {
+                string source = SafePath(root,file.Destination), destination = SafePath(target,file.Path);
+                if (!Matches(source,file)) throw new InvalidDataException("The current S2x package failed verification: " + file.Path);
+                if (Matches(destination,file)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                if (File.Exists(destination)) {
+                    string backup = SafePath(target,".perseus-original/" + Guid.NewGuid().ToString("N") + "/" + file.Path);
+                    Directory.CreateDirectory(Path.GetDirectoryName(backup));
+                    File.Copy(destination,backup,true);
+                }
+                File.Copy(source,destination,true);
+            }
+        }
     }
 
     internal static void ApplyHorizonClientSettings(string root) {
@@ -274,7 +291,7 @@ sealed class BlackOpsIIInstaller {
                 if (hash != originalHash)
                     throw new IOException("This HorizonMW client version is not supported by the Unlock All policy. Verify the installation through PERSEUS.");
                 string script;
-                using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream("hmw-no-unlockall.lua"))
+                using (var stream = LauncherContent.Open("hmw-no-unlockall.lua"))
                 using (var reader = new StreamReader(stream)) script = reader.ReadToEnd().Replace("\r\n","\n").TrimEnd('\r','\n') + "\n";
                 byte[] replacement = System.Text.Encoding.ASCII.GetBytes(script);
                 if (replacement.Length > capacity || bytes.Length < offset + capacity)
@@ -438,7 +455,7 @@ sealed class BlackOpsIIInstaller {
 
     static void WriteWorldWarIIClientScript(string clientRoot,string resource,string relativePath) {
         string text;
-        using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream(resource))
+        using (var stream = LauncherContent.Open(resource))
         using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
         WriteWorldWarIIClientText(clientRoot,relativePath,text);
     }
@@ -459,7 +476,7 @@ sealed class BlackOpsIIInstaller {
         string path = SafePath(root,relative);
         if (!File.Exists(path)) return;
         string expected;
-        using (var stream = typeof(BlackOpsIIInstaller).Assembly.GetManifestResourceStream(resource))
+        using (var stream = LauncherContent.Open(resource))
         using (var reader = new StreamReader(stream)) expected = reader.ReadToEnd();
         string current = File.ReadAllText(path);
         if (current.Replace("\r\n","\n") != expected.Replace("\r\n","\n") &&
@@ -505,9 +522,6 @@ sealed class BlackOpsIIInstaller {
                 ? mirror.Replace("/main/","/" + ProjectBO4Revision + "/") : mirror;
             yield return origin + file.Source + encoded + "?" + file.Hash;
         }
-        if (!file.ClientFile && file.Source == "ww2_game_files/" && file.Path == "common_mp.ff" &&
-            file.Size == 815974520 && file.Hash == "D99AF4B9007140EF")
-            yield return WorldWarIIFallback;
     }
 
     static async Task<HttpResponseMessage> SendDownloadRequest(HttpRequestMessage request,CancellationToken token) {

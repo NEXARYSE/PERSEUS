@@ -154,13 +154,13 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.Id == "swbf2" || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat || game.Id == "mw2019" ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.ColdWar || game.Id == "swbf2" || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat || game.Id == "mw2019" ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = game.Id == "mw2019" || game.Id == "swbf2" || game.Id == "bfv" || ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
+        button.Enabled = game.ColdWar || game.Id == "mw2019" || game.Id == "swbf2" || game.Id == "bfv" || ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -171,6 +171,7 @@ partial class Launcher {
 
         if (CatalogDownloadId == game.Id) return;
         if (!CatalogReady(game)) { ShowCatalogSetup(game); return; }
+        if (game.ColdWar) { Play(); return; }
         if (game.WorldWarII) { StartCatalogMode(game,1); return; }
         if (game.Executables.Length == 1) { StartCatalogMode(game,0); return; }
         var placement = GamePlacementFor(game);
@@ -235,12 +236,13 @@ partial class Launcher {
                 if (System.Diagnostics.Process.GetProcessesByName("s2x").Length != 0)
                     throw new IOException("Close WWII before preparing its exact runtime.");
                 if (Offline) throw new IOException("Connect to the internet to verify and prepare the WWII runtime.");
-                await BlackOpsIIInstaller.Install(folder,"ww2",new[] {"s2x"},new string[0],null,CancellationToken.None,true);
                 RetireWorldWarIILegacyRules(Path.Combine(folder,".perseus-clients","s2x"));
                 string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"s2x");
-                BlackOpsIIInstaller.DeployExactWorldWarIIClient(folder,appData);
                 RetireWorldWarIILegacyRules(appData);
+                RetireWorldWarIILegacyRules(Path.Combine(folder,"s2x"));
+                await BlackOpsIIInstaller.VerifyCurrentClients(folder,"ww2",new[] {"s2x"},null,CancellationToken.None);
                 var start = WorldWarIIRuntimeStartInfo(folder,mode);
+                start.Arguments = CodPlayerArguments("ww2","s2x.exe",start.Arguments,Data.PlayerName);
                 OpenTarget(start.FileName,start.Arguments);
                 return;
             }
@@ -396,8 +398,39 @@ partial class Launcher {
     }
 
     const string BattlefieldVDownloadUrl = "https://www.ea.com/games/battlefield/battlefield-5";
+    const string ColdWarDownloadUrl = "https://www.myairbridge.com/en/#!/transfer/LqVBvDMJBeZ/eu1";
+    void ShowColdWarSetup(CatalogGame game) {
+        bool downloadSelected;
+        using (var dialog = CatalogDialog("Setup Black Ops Cold War · T9",520,330)) {
+            var options = new List<RadioButton>();
+            var existing = CatalogChoice(dialog,"I already have the game installed",
+                "Select the regular T9 shortcut or Cold War executable.",66,true,options);
+            options.Add(existing);
+            var download = CatalogChoice(dialog,"Download the game",
+                Offline ? "Unavailable in offline mode." : "Open the supplied 134.85 GB MyAirBridge archive.",142,!Offline,options);
+            options.Add(download);
+            existing.Checked = true;
+            var note = Copy("Extract the archive first, then return here to link the installed game.",9,Muted);
+            note.Location = new Point(26,220);
+            dialog.Controls.Add(note);
+            CatalogDialogButtons(dialog,"Continue");
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            downloadSelected = download.Checked;
+        }
+        if (downloadSelected) {
+            try { OpenTarget(ColdWarDownloadUrl); }
+            catch (Exception ex) { Error("Could not open the Cold War download.",ex); }
+            return;
+        }
+        using (var picker = CreateGamePicker(FindSteamInstall())) {
+            picker.Title = "Select regular T9 shortcut or BlackOpsColdWar.exe";
+            if (picker.ShowDialog(this) != DialogResult.OK) return;
+            LinkLocalGame(picker.FileName,FindSteamInstall());
+        }
+    }
     void ShowCatalogSetup(CatalogGame game) {
 
+        if (game.ColdWar) { ShowColdWarSetup(game); return; }
         if (game.Id == "bf3") {ShowVeniceSetup(game);return;}
         if (game.Id == "mw2019") {ShowModernWarfareSetup(game);return;}
         if (game.Id == "swbf2") {ShowKyberSetup(game);return;}
@@ -731,7 +764,7 @@ partial class Launcher {
             }
             if (!IsDisposed) {
                 if (game.BattleCat) BattleCatInstaller.ConfigureServer(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BattleCat"),Data.PlayerName);
-                if (game.WorldWarII) WorldWarIIReloaded.Prepare(destination);
+                // S2x is installed and launched directly; no Cod Reloaded wrapper.
                 StoreGamePlacement(game,destination,null);
                 if (game.Id == "swbf2") StartKyber(game);
                 if (game.Id == "bf1" || game.Id == "bfv") StartMarne(game);
@@ -890,11 +923,13 @@ partial class Launcher {
             case "bfv": return "TONGA / DISPATCH";
             case "iw": return "IW7-Mod";
             case "mwr": return "H1-Mod";
-            case "ww2": case "mw2019": return "CoD Reloaded";
+            case "ww2": return "S2x";
+            case "mw2019": return "CoD Reloaded";
             case "swbf2": return "KYBER";
             case "bo4": return "Project BO4";
             case "hmw": return "HorizonMW";
             case "xdefiant": return "BattleCat";
+            case "cw": return "T9";
             default: return "Coming soon";
         }
     }
@@ -1096,7 +1131,7 @@ partial class Launcher {
             case "aw": return "Use exoskeleton abilities in the campaign, multiplayer, Survival, and Exo Zombies through S1x.";
             case "bo3": return "Play the Black Ops III campaign, multiplayer, and Zombies with the BOIII community client.";
             case "mwr": return "Play the remastered Modern Warfare campaign and Multiplayer with H1-Mod.";
-            case "ww2": return "Open Cod Reloaded to join World War II Multiplayer and Zombies servers.";
+            case "ww2": return "Play World War II Multiplayer and Zombies with S2x, and browse community servers through CB Servers.";
             case "hmw": return "Play community multiplayer on the Modern Warfare Remastered engine with HorizonMW.";
             case "mw2r": return "Experience the Modern Warfare 2 campaign remastered with H2-Mod.";
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";

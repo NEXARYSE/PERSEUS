@@ -33,7 +33,7 @@ static class ModernWarfareReloaded {
         }
         string temp=XDefiantInstaller.SafePath(root,name+"."+Guid.NewGuid().ToString("N")+".tmp");
         try {
-            using(var input=typeof(ModernWarfareReloaded).Assembly.GetManifestResourceStream(resource))using(var output=File.Create(temp)) {
+            using(var input=LauncherContent.Open(resource))using(var output=File.Create(temp)) {
                 if(input==null)throw new IOException("CoD Reloaded package missing.");input.CopyTo(output);
             }
             if(new FileInfo(temp).Length!=size || Digest(temp)!=hash)throw new InvalidDataException("CoD Reloaded package verification failed.");
