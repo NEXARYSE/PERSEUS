@@ -18,6 +18,8 @@ partial class Launcher {
     // Public SPKI pins from the server identities trusted in BattleCat. No account tokens.
     const string MalsStatusUrl="https://195.26.247.55/revival/v1/server";
     const string MalsStatusPin="sha256//ZoSoBqY3FmWVHpn128BLZ/gQ/fyfDTRW0VfYz9/L0iQ=";
+    // The official catalog now points to 77.90.57.225. Its observed certificate
+    // uses the same previously verified public key; exact pin/date checks remain.
     const string OfficialStatusPin="sha256//hVQVp056+rxodkd5/LUYssSDepjllQ4HFxbQa6Gr/sY=";
     static int DerEnd(byte[] data,int start,out int content) {
         if(start<0 || start+2>data.Length) throw new FormatException("Invalid certificate field.");
@@ -63,9 +65,39 @@ partial class Launcher {
         }
     }
     static async Task<long?> FetchBattleCatCount(string url,string pin) {
-        try {return ReadBattleCatPlayers(await ReadPinnedStatus(url,pin));}
-        catch(WebException) {} catch(IOException) {} catch(ArgumentException) {} catch(InvalidOperationException) {} catch(FormatException) {}
-        return null;
+        return (await FetchBattleCatStatus(url,pin)).Players;
+    }
+    sealed class BattleCatStatus {
+        public bool Online;
+        public long? Players;
+        public int Capacity;
+        public string Error;
+    }
+    static BattleCatStatus ReadBattleCatStatus(string json) {
+        if(!IsBattleCatServerStatus(json))throw new FormatException("Unrecognized BattleCat status response.");
+        var status=new BattleCatStatus {Online=true};
+        var root=new JavaScriptSerializer {MaxJsonLength=65536}.DeserializeObject(json) as Dictionary<string,object>;
+        object value,maximum;
+        if(root.TryGetValue("capacity",out value)) {
+            var capacity=value as Dictionary<string,object>;
+            if(capacity==null)throw new FormatException("Invalid BattleCat capacity.");
+            if(capacity.ContainsKey("active"))status.Players=ReadBattleCatPlayers(json);
+            if(status.Players.HasValue && status.Players.Value>Int32.MaxValue)throw new FormatException("Invalid BattleCat player count.");
+            if(capacity.TryGetValue("maxPlayers",out maximum)) {
+                if(!(maximum is int) || (int)maximum<1)throw new FormatException("Invalid BattleCat maximum player count.");
+                status.Capacity=(int)maximum;
+                if(status.Players.HasValue && status.Players.Value>status.Capacity)throw new FormatException("BattleCat player count exceeds capacity.");
+            }
+        }
+        return status;
+    }
+    static async Task<BattleCatStatus> FetchBattleCatStatus(string url,string pin) {
+        try {return ReadBattleCatStatus(await ReadPinnedStatus(url,pin));}
+        catch(WebException ex) {return new BattleCatStatus {Error=ex.Status==WebExceptionStatus.TrustFailure || ex.Status==WebExceptionStatus.SecureChannelFailure ? "Server identity could not be verified." : "Status request failed: "+ex.Status+". The server may be unreachable; its player count is unknown."};}
+        catch(IOException) {return new BattleCatStatus {Error="The public status response could not be read."};}
+        catch(ArgumentException) {return new BattleCatStatus {Error="Invalid public status response."};}
+        catch(InvalidOperationException) {return new BattleCatStatus {Error="Public status request unavailable."};}
+        catch(FormatException ex) {return new BattleCatStatus {Error=ex.Message};}
     }
     static bool IsBattleCatServerStatus(string json) {
         var data=new JavaScriptSerializer {MaxJsonLength=65536}.DeserializeObject(json) as Dictionary<string,object>;
@@ -73,8 +105,6 @@ partial class Launcher {
         return data!=null && data.TryGetValue("protocol",out protocol) && (protocol as string)=="xdefiant-revival" && data.TryGetValue("protocolVersion",out version) && version is int && ((int)version==1 || (int)version==2);
     }
     static async Task<bool> FetchBattleCatOnline(string url,string pin) {
-        try {return IsBattleCatServerStatus(await ReadPinnedStatus(url,pin));}
-        catch(WebException) {}catch(IOException) {}catch(ArgumentException) {}catch(InvalidOperationException) {}
-        return false;
+        return (await FetchBattleCatStatus(url,pin)).Online;
     }
 }

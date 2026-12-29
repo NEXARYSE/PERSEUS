@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 partial class Launcher {
-    const string BattleCatStatusUrl = "https://185.246.152.87/revival/v1/server";
+    const string BattleCatStatusUrl = BattleCatInstaller.BattleCatServer + "/revival/v1/server";
     const string BattleCatCountSource = BattleCatStatusUrl + "|" + MalsStatusUrl;
     static long? CombineBattleCatCounts(long?[] counts) {
         return counts != null && counts.Length==2 && counts.All(count=>count.HasValue) ? (long?)counts.Sum(count=>count.Value) : null;

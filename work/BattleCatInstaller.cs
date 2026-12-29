@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 
 static class BattleCatInstaller {
     internal const string MalsServer = "https://195.26.247.55";
-    internal const string BattleCatServer = "https://185.246.152.87";
+    internal const string BattleCatServer = "https://77.90.57.225";
     internal const string PackageUrl = "https://github.com/BattleCat-Team/BattleCat-Assets/releases/download/base_release/BattleCat-Client.zip";
     internal const string PackageHash = "6BDCAA5530929F41A57ECD9E80DB9D09CD801938C60182E3C4352AE3DEF38B9C";
     internal const long PackageSize = 10855347, InstalledSize = 20444937;
@@ -53,7 +53,7 @@ static class BattleCatInstaller {
         Func<string,bool> retired = value => {
             Uri uri;
             return Uri.TryCreate(value ?? "",UriKind.Absolute,out uri) &&
-                (uri.Scheme=="https" || uri.Scheme=="http") && (uri.Host=="45.94.31.65" || uri.Host=="108.175.1.244") && uri.IsDefaultPort &&
+                (uri.Scheme=="https" || uri.Scheme=="http") && (uri.Host=="45.94.31.65" || uri.Host=="108.175.1.244" || uri.Host=="185.246.152.87") && uri.IsDefaultPort &&
                 (uri.AbsolutePath=="/" || uri.AbsolutePath=="") && uri.Query.Length==0 && uri.Fragment.Length==0;
         };
         int removed=servers.RemoveAll(item => {

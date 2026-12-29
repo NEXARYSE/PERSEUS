@@ -339,6 +339,7 @@ partial class Launcher {
         table.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Base, ForeColor = Muted, Font = NavFont };
         string copyLabel = T(UsesClientServerBrowser(game)?"Open":"Copy").ToUpperInvariant();
         var headings = new[] {"","Server","Map","Mode","Region","Players","Ping","",""};
+        if(game.BattleCat)headings[2]="Status";
         int[] widths = {44,160,114,112,80,86,76,38,82};
         for (int i=0;i<headings.Length;i++) {
             string heading = T(headings[i]).ToUpperInvariant();
@@ -392,6 +393,7 @@ partial class Launcher {
                     table.Rows[index].Tag = entry;
                     for (int column=1;column<=6;column++)
                         table.Rows[index].Cells[column].ToolTipText = Convert.ToString(table.Rows[index].Cells[column].Value,InterfaceCulture);
+                    if(game.BattleCat && !String.IsNullOrEmpty(entry.Note))table.Rows[index].Cells[2].ToolTipText=entry.Note;
                     table.Rows[index].Cells[8].ToolTipText = UsesClientServerBrowser(game)?"Open the client to join this server":T("Copy connect command");
                     if (entry.Discord != null) table.Rows[index].Cells[7].ToolTipText = "Discord";
                 };

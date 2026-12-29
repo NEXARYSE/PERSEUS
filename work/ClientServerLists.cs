@@ -39,14 +39,12 @@ partial class Launcher {
             }
         }
         if(game.BattleCat) {
-            var result=new List<ListedServer>();
-            foreach(var source in new[] {new[] {BattleCatStatusUrl,OfficialStatusPin,"BattleCat Official"},new[] {MalsStatusUrl,MalsStatusPin,"Mals NA Central Server"}}) {
-                try {
-                    string json=await ReadPinnedStatus(source[0],source[1]);if(!IsBattleCatServerStatus(json))continue;
-                    long? players=null;try {players=ReadBattleCatPlayers(json);}catch(FormatException){}
-                    result.Add(new ListedServer {Address=source[0],Name=source[2],Map="",Mode="",Region=source[0]==MalsStatusUrl?"NA":"",Players=players.HasValue?(int)players.Value:0,PlayersUnknown=!players.HasValue,Capacity=0,Ping=-1,GameType="BATTLECAT"});
-                }catch(System.Net.WebException){}catch(System.IO.IOException){}
-            }return result;
+            var sources=new[] {new[] {BattleCatStatusUrl,OfficialStatusPin,"BattleCat Official"},new[] {MalsStatusUrl,MalsStatusPin,"Mals NA Central Server"}};
+            return (await Task.WhenAll(sources.Select(async source=> {
+                var status=await FetchBattleCatStatus(source[0],source[1]);
+                if(!status.Online)WriteLog(source[2]+" status: "+status.Error);
+                return new ListedServer {Address=new Uri(source[0]).GetLeftPart(UriPartial.Authority),Name=source[2],Map=status.Online?"Online":"Unavailable",Mode="",Region=source[0]==MalsStatusUrl?"NA":"EU",Players=status.Players.HasValue?checked((int)status.Players.Value):0,PlayersUnknown=!status.Players.HasValue,Capacity=status.Capacity,Ping=-1,GameType="BATTLECAT",Note=status.Error};
+            }))).ToList();
         }
         throw new InvalidOperationException("The VU public server list is not available. Browse its servers in Venice Unleashed.");
     }
