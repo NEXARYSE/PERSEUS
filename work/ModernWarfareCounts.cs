@@ -11,6 +11,39 @@ partial class Launcher {
     const string ModernWarfareServerFeed="http://194.156.89.66:27128/v1/server";
     long? ModernWarfarePlayers;
     bool ModernWarfareCountLive;
+    static int ModernWarfareSlotCount(Dictionary<string,object> row,string key) {
+        object value;if(!row.TryGetValue(key,out value) || !(value is int || value is long))throw new FormatException("Invalid MW2019 player slots.");
+        long count=Convert.ToInt64(value);if(count<0 || count>Int32.MaxValue)throw new FormatException("Invalid MW2019 player slots.");return (int)count;
+    }
+    static List<ListedServer> ReadModernWarfareServers(string json) {
+        var root=new JavaScriptSerializer{MaxJsonLength=1048576}.DeserializeObject(json) as Dictionary<string,object>;
+        object values;if(root==null || !root.TryGetValue("host_list",out values) || !(values is object[]))throw new FormatException("MW2019 host list is missing.");
+        var result=new List<ListedServer>();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var row in ((object[])values).OfType<Dictionary<string,object>>()) {
+            object ready;if(!row.TryGetValue("ready",out ready) || !(ready is bool))throw new FormatException("Invalid MW2019 session state.");
+            if(!(bool)ready)continue;
+            string endpoint=ServerText(row,"endpoint");var parts=endpoint.Split(':');System.Net.IPAddress ip;int port;
+            if(parts.Length!=2 || !System.Net.IPAddress.TryParse(parts[0],out ip) || ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork ||
+                ip.ToString()!=parts[0] || !Int32.TryParse(parts[1],out port) || port<1 || port>65535)throw new FormatException("Invalid MW2019 server address.");
+            int capacity=ModernWarfareSlotCount(row,"capacity");object count;bool unknown=!row.TryGetValue("players",out count);
+            int players=unknown?0:ModernWarfareSlotCount(row,"players");
+            if(capacity<1 || players<0 || players>capacity)throw new FormatException("Invalid MW2019 player slots.");
+            if(!seen.Add(endpoint))continue;
+            string name=ServerText(row,"name");
+            result.Add(new ListedServer{Address=endpoint,Name=String.IsNullOrWhiteSpace(name)?"MW19 · "+endpoint:name,
+                Map=ServerText(row,"map"),Mode="MP",GameType=ServerText(row,"mode").ToUpperInvariant(),Region="",Players=players,
+                PlayersUnknown=unknown,Capacity=capacity,Ping=-1});
+        }
+        return result;
+    }
+    static async Task<List<ListedServer>> FetchModernWarfareServers() {
+        using(var request=new HttpRequestMessage(HttpMethod.Post,ModernWarfareServerFeed)) {
+            request.Content=new StringContent("1",Encoding.UTF8,"text/plain");request.Headers.ExpectContinue=false;
+            using(var response=await PlayerCountsClient.SendAsync(request)) {
+                response.EnsureSuccessStatusCode();return ReadModernWarfareServers(await response.Content.ReadAsStringAsync());
+            }
+        }
+    }
     static long ReadModernWarfarePlayers(string json) {
         var root=new JavaScriptSerializer {MaxJsonLength=1048576}.DeserializeObject(json) as Dictionary<string,object>;
         object rows;if(root==null || !root.TryGetValue("host_list",out rows) || !(rows is object[]))throw new FormatException("MW2019 host list missing.");

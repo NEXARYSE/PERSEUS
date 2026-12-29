@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.68";
+    public const string Version = "1.0.69";
 }
 
 public class LauncherData {
@@ -570,6 +570,11 @@ partial class Launcher : Form {
                     const int systemCommand = 0x0112, restoreCommand = 0xF120;
                     SendMessage(windowControlProbe.Handle,systemCommand,new IntPtr(restoreCommand),IntPtr.Zero);
                     Application.DoEvents();
+                    var restoreDeadline = DateTime.UtcNow.AddSeconds(2);
+                    while ((windowControlProbe.WindowState != FormWindowState.Maximized || IsIconic(windowControlProbe.Handle)) && DateTime.UtcNow < restoreDeadline) {
+                        Application.DoEvents();
+                        System.Threading.Thread.Sleep(20);
+                    }
                     if (windowControlProbe.WindowState != FormWindowState.Maximized || IsIconic(windowControlProbe.Handle))
                         Environment.Exit(128);
                     windowControlProbe.ToggleMaximize();
@@ -886,7 +891,7 @@ partial class Launcher : Form {
                 probe.ServerGame = null;
                 probe.ShowPage();
                 foreach (Control control in probe.Pages.Controls.Cast<Control>().ToArray()) control.Dispose();
-                foreach(var id in new[] {"bf3","bf4","bf1","bfv","xdefiant","swbf2"}) {
+                foreach(var id in new[] {"bf3","bf4","bf1","bfv","xdefiant","swbf2","mw2019"}) {
                     var entry=LauncherCatalog.Single(game=>game.Id==id);
                     if(!HasServerList(entry) || !UsesClientServerBrowser(entry)) Environment.Exit(122);
                     probe.ShowServerList(entry,new List<ListedServer> {new ListedServer {Address="public-fixture",Name="Public browser fixture",Map="Map",Mode="Mode",Region="EU",Players=3,Capacity=64,Ping=-1}});

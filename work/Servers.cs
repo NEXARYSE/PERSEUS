@@ -21,7 +21,7 @@ partial class Launcher {
 
     CatalogGame ServerGame;
     static bool UsesClientServerBrowser(CatalogGame game) {
-        return game.Id=="swbf2" || game.Id=="bf3" || game.Id=="bf4" || game.Id=="bf1" || game.Id=="bfv" || game.BattleCat;
+        return game.Id=="mw2019" || game.Id=="swbf2" || game.Id=="bf3" || game.Id=="bf4" || game.Id=="bf1" || game.Id=="bfv" || game.BattleCat;
     }
     static bool HasServerList(CatalogGame game) { return UsesClientServerBrowser(game) || game.Id != "bo4" && PublicGameIds.ContainsKey(game.Id); }
 
@@ -164,7 +164,8 @@ partial class Launcher {
                     var values=await Task.WhenAll(FetchBattleCatOnline(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatOnline(MalsStatusUrl,MalsStatusPin));
                     count=values.LongCount(value=>value);if(count==0)throw new FormatException();
                     if(count<values.Length)PartialServerTotals.Add(game.Id);else PartialServerTotals.Remove(game.Id);
-                } else {
+                } else if(game.Id=="mw2019") count=(await FetchModernWarfareServers()).Count;
+                else {
                     var servers=game.WorldWarII?await FetchWorldWarIICommunityServers():ReadServerList(await PlayerCountsClient.GetStringAsync("https://servers.cbservers.dev/v1/servers?game="+PublicGameIds[game.Id]));
                     count=servers.Select(server=>server.Address).Distinct(StringComparer.OrdinalIgnoreCase).LongCount();
                 }
@@ -247,6 +248,7 @@ partial class Launcher {
         var games = LauncherCatalog.Where(HasServerList).ToArray();
         Pages.Controls.Add(HubHero(game,games,delegate { ServerGame = null; ShowPage(); },
             entry => { ServerGame = entry; ShowPage(); }));
+        if(game.Id=="mw2019") Pages.Controls.Add(Copy("Live CoD Reloaded servers. Open the client and select a server there to join.",9,Muted));
         var container = new Panel { Height = 620, Margin = Padding.Empty, Tag = "Server results" };
         var toolbar = new Panel { Dock = DockStyle.Top, Height = 49 };
         var filters = new FlowLayoutPanel { Height = 41, WrapContents = false, BackColor = Base };

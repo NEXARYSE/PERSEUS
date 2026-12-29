@@ -9,7 +9,7 @@ using System.Windows.Forms;
 partial class Launcher {
     CatalogGame ModGame, DetailGame;
     Panel SidebarGames;
-    static readonly string[] CatalogModGames = {"cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","bf3","bf4","bf1","bfv","swbf2"};
+    static readonly string[] CatalogModGames = {"cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","mw2r","bf3","bf4","bf1","bfv","swbf2"};
 
     string ModsFolder(CatalogGame game) {
         string pluto = game.Id == "waw" ? "t4" : game.Id == "bo1" ? "t5" : game.Id == "bo2" ? "t6" : game.Id == "mw3" ? "iw5" : null;

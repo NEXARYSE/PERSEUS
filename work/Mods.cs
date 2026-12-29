@@ -35,7 +35,7 @@ partial class Launcher {
                 if (Tactical) using (var outline = Surface.Outline(cover.ClientRectangle,13,true)) cover.Region = new Region(outline);
                 Action openGame = delegate { ModGame = game; ModTab = 0; ShowPage(); };
                 AddGamePickerCaption(cover,game.Title,openGame);
-                var installed = UsesClientServerBrowser(game) ? 0 : LocalModFolders(game).Count();
+                var installed = UsesClientServerBrowser(game) ? 0 : LocalModFolders(game).Count()+ManagedModRecords(game).Length;
                 if (installed > 0) {
                     var badge = Copy(String.Format(InterfaceCulture,T("{0} installed"),installed),8,Base,true);
                     badge.BackColor = Accent;
@@ -72,13 +72,14 @@ partial class Launcher {
         }
         var tabs = Row();
         tabs.Margin = new Padding(0,0,0,14);
-        string[] titles = {"Workshop",T("Installed") + "  " + LocalModFolders(selected).Count(),"Import"};
+        string[] titles = {"Workshop",T("Installed") + "  " + (LocalModFolders(selected).Count()+ManagedModRecords(selected).Length),"Import"};
         for (int i=0;i<titles.Length;i++) {
             int index = i;
-            tabs.Controls.Add(HubChip(titles[i],delegate { ModTab = index; ShowPage(); },i == 2 ? 91 : 110,ModTab == i));
+            var tab=HubChip(titles[i],delegate { ModTab = index; ShowPage(); },i == 2 ? 91 : 110,ModTab == i);tab.Enabled=i!=2 || CanImportMods(selected);tabs.Controls.Add(tab);
         }
         Pages.Controls.Add(tabs);
         if (ModTab == 1) {
+            ShowManagedMods(selected);
             var grid = new Panel { Height = 0, Margin = Padding.Empty };
             var folders = LocalModFolders(selected).ToArray();
             foreach (string folder in folders) {
@@ -94,10 +95,12 @@ partial class Launcher {
                 grid.Controls.Add(card);
             }
             grid.Resize += delegate { LayoutModGrid(grid,236,108,16); };
-            if (folders.Length == 0) Pages.Controls.Add(Copy("No local mods found.",10,Muted));
+            if (folders.Length == 0 && ManagedModRecords(selected).Length==0) Pages.Controls.Add(Copy("No local mods found.",10,Muted));
             else Pages.Controls.Add(grid);
         } else if (ModTab == 2) {
             var info = Box("Import a local mod","Open the game’s mod folder to place files provided by the mod author.");
+            info.Controls.Add(Action("Import folder",delegate{ImportModFolder(selected);},true));
+            info.Controls.Add(Action("Import ZIP",delegate{ImportModZip(selected);}));
             var action = Action("Open mod folder",delegate {
                 if (!CatalogReady(selected)) { ShowCatalogSetup(selected); return; }
                 var folder = ModsFolder(selected);
@@ -114,8 +117,10 @@ partial class Launcher {
         if (!CatalogReady(game)) return new string[0];
         string mods = ModsFolder(game);
         try {
+            var roots=ModRoots(game);var owned=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var record in ManagedModRecords(game))foreach(var file in record.files){var pieces=file.path.Split('/');if(pieces.Length>1 && (pieces[0]=="mods" || pieces[0]=="usermaps") && roots.ContainsKey(file.root))owned.Add(Path.GetFullPath(Path.Combine(roots[file.root],pieces[0],pieces[1])));}
             return new[] { mods,Path.Combine(Path.GetDirectoryName(mods),"usermaps") }
-                .Where(Directory.Exists).SelectMany(path => Directory.GetDirectories(path)).ToArray();
+                .Where(Directory.Exists).SelectMany(path => Directory.GetDirectories(path)).Where(path=>!owned.Contains(Path.GetFullPath(path))).ToArray();
         } catch (IOException) { return new string[0]; }
         catch (UnauthorizedAccessException) { return new string[0]; }
     }
@@ -180,11 +185,11 @@ partial class Launcher {
             status.Text = T("Loading mods…");
             try {
                 string sortKey = sort.SelectedIndex == 1 ? "recent" : sort.SelectedIndex == 2 ? "name" : "popular";
-                string url = "https://workshop.cbservers.dev/v1/search?game=" + game.Id + "&kind=" + kind +
+                string url = "/v1/search?archives=1&game=" + game.Id + "&kind=" + kind +
                     "&sort=" + sortKey + "&page=" + current + "&query=" + Uri.EscapeDataString(query.Text.Trim());
-                string json = await PlayerCountsClient.GetStringAsync(url);
+                string json = await FetchModCatalog(url);
                 if (grid.IsDisposed) return;
-                var payload = (Dictionary<string,object>)new JavaScriptSerializer().DeserializeObject(json);
+                var payload = (Dictionary<string,object>)new JavaScriptSerializer{MaxJsonLength=16777216}.DeserializeObject(json);
                 total = Math.Max(0,ServerNumber(payload,"total"));
                 grid.SuspendLayout();
                 try {
@@ -217,12 +222,12 @@ partial class Launcher {
         var card = new SettingsTile(Tactical,Dark,NavyDark,true) { Size = new Size(236,273), BackColor = Card };
         Surface.Decorate(card,Tactical ? 11 : 9,BorderColor,Tactical);
         var image = new PictureBox { Location = Point.Empty, Size = new Size(236,131), BackColor = TileColor, SizeMode = PictureBoxSizeMode.Zoom };
-        var badge = Copy(ServerText(item,"kind").ToUpperInvariant(),8,Ink,true);
+        var badge = Copy(ModFlag(item,"comingSoon")?"COMING SOON":ServerText(item,"kind").ToUpperInvariant(),8,Ink,true);
         badge.Location = new Point(10,10);
         badge.Padding = new Padding(5,2,5,2);
         badge.BackColor = Surface.Blend(Card,Accent,.35f);
         image.Controls.Add(badge);
-        string name = ServerText(item,"title");
+        string name = Regex.Replace(ServerText(item,"title"),@"\^[0-9]","");
         string id = ServerText(item,"id");
         var title = Copy(name,10,Ink,true);
         title.SetBounds(13,141,209,26);
@@ -237,9 +242,10 @@ partial class Launcher {
             ? TransferSize(Convert.ToDouble(size)) : "";
         var small = Copy(String.Format(InterfaceCulture,"{0:N0} {1}    {2}",Math.Max(0,ServerNumber(item,"subscribers")),
             T("subscribers"),bytes),8,Muted);
+        if(game.Id!="bo3")small.Text=(ServerText(item,"version").Length>0?"v"+ServerText(item,"version")+"   ":"")+bytes+(ModFlag(item,"changesGameFiles")?" · changes game files":"");
         small.Location = new Point(13,194);
         bool steam = game.Id == "bo3" && id.Length > 0 && id.All(Char.IsDigit);
-        var button = HubChip(steam ? "Open Workshop" : "View mod",delegate { OpenWorkshopCard(game,id,name,steam); },209,true);
+        var button = HubChip("View / install",delegate { OpenWorkshopCard(game,id,name,steam); },209,true);
         button.SetBounds(13,218,209,39);
         card.Controls.AddRange(new Control[] {image,title,author,small,button});
         image.Disposed += delegate { if (image.Image != null) image.Image.Dispose(); };
@@ -275,16 +281,14 @@ partial class Launcher {
 
     async void OpenWorkshopCard(CatalogGame game,string id,string title,bool steam) {
         if (Offline || !Regex.IsMatch(id ?? "",@"^[A-Za-z0-9_.-]{1,100}$")) return;
-        if (steam) { OpenTarget("https://steamcommunity.com/sharedfiles/filedetails/?id=" + id); return; }
         try {
-            string json = await PlayerCountsClient.GetStringAsync("https://workshop.cbservers.dev/v1/item?game=" + game.Id + "&id=" + Uri.EscapeDataString(id));
+            string json = await FetchModCatalog("/v1/item?archives=1&game=" + game.Id + "&id=" + Uri.EscapeDataString(id));
             if (IsDisposed) return;
-            var data = (Dictionary<string,object>)new JavaScriptSerializer().DeserializeObject(json);
+            var data = (Dictionary<string,object>)new JavaScriptSerializer{MaxJsonLength=16777216}.DeserializeObject(json);
             object item;
             var entry = data.TryGetValue("item",out item) ? item as Dictionary<string,object> : data;
-            string details = entry == null ? "" : ServerText(entry,"description");
-            ShowSettingsDialog(title,String.IsNullOrWhiteSpace(details) ? T("Use the game’s mod tools to install compatible files.")
-                : details.Substring(0,Math.Min(details.Length,1600)),false);
+            if(entry==null)throw new IOException("Mod details are missing.");
+            ShowModDetails(game,id,entry);
         } catch (Exception ex) { if (!IsDisposed) Error("Could not open the mod details.",ex); }
     }
 }

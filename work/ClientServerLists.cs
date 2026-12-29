@@ -11,6 +11,7 @@ partial class Launcher {
     static object ServerValue(Dictionary<string,object> data,string key) {object value;if(!data.TryGetValue(key,out value))throw new FormatException("Server field missing: "+key);return value;}
     static Dictionary<string,object> ServerJson(string json) {var parser=new JavaScriptSerializer {MaxJsonLength=8388608};object value=parser.DeserializeObject(json);if(value is string)value=parser.DeserializeObject((string)value);return ServerObject(value);}
     async Task<List<ListedServer>> FetchClientServerList(CatalogGame game) {
+        if(game.Id=="mw2019")return await FetchModernWarfareServers();
         if(game.Id=="swbf2")return (await KyberServerCounts.FetchList()).Select(entry=>new ListedServer {Address=entry.Id,Name=entry.Name,Map=entry.Map,Mode=entry.Mode,Region=entry.Region,Players=entry.Players,Capacity=entry.Capacity,Ping=-1,GameType="KYBER"}).ToList();
         if(game.Id=="bf1" || game.Id=="bfv") {
             var result=new List<ListedServer>();int pages=1;

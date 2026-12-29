@@ -646,6 +646,13 @@ sealed class BlackOpsIIInstaller {
             return String.Equals(BitConverter.ToString(digest).Replace("-",""),file.Hash,StringComparison.Ordinal);
         }
     }
+    internal static bool ModHashMatches(string path,long size,string hash,CancellationToken token) {
+        if(!Regex.IsMatch(hash??"",@"\A[A-F0-9]{16}\z"))throw new InvalidDataException("Mod checksum missing.");
+        return Matches(path,new Entry{Size=size,Hash=hash,ClientFile=false},token);
+    }
+    internal static HashSet<string> ModProtectedPaths(string game,string[] clients) {
+        return new HashSet<string>(ReadEntries(game,clients).Select(file=>file.Destination.Replace('\\','/')),StringComparer.OrdinalIgnoreCase);
+    }
 
     static async Task Download(Entry file,string path,Action<long,int> progress,CancellationToken token) {
         string part = path + ".part";
