@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Net.Http;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -23,48 +22,18 @@ partial class Launcher {
     DateTime LastPublicCountPoll;
     DateTime LastBattleCatPoll;
     bool FetchingBattleCatCount;
-    static readonly HttpClient SteamChartsClient = new HttpClient {
-        Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2097152
-    };
-    readonly Dictionary<string,DateTime> SteamChartsPolls = new Dictionary<string,DateTime>();
-    long? ColdWarPlayers;
-    internal static long ReadSteamChartsPlayers(string html,DateTimeOffset now) {
-        var match = Regex.Match(html ?? "",@"<div\s+class=""app-stat"">\s*<span\s+class=""num"">([0-9,]+)</span>\s*<br\s*/?>\s*playing\s*<abbr\s+class=""timeago""\s+title=""([^""]+)""",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1));
-        long count; DateTimeOffset at;
-        if (!match.Success || !Int64.TryParse(match.Groups[1].Value,NumberStyles.AllowThousands,CultureInfo.InvariantCulture,out count) || count < 0 ||
-            !DateTimeOffset.TryParse(match.Groups[2].Value,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out at) ||
-            at > now.AddMinutes(5) || at < now.AddHours(-2)) throw new FormatException("Current player count is unavailable or outdated.");
-        return count;
-    }
-    async Task<long?> FetchSteamChartsPlayers(string appId) {
-        if (appId != "1985810" && appId != "2000950") throw new ArgumentException("Unknown player-count source.");
-        try {
-            return ReadSteamChartsPlayers(await SteamChartsClient.GetStringAsync("https://steamcharts.com/app/"+appId),DateTimeOffset.UtcNow);
-        } catch (HttpRequestException) {} catch (TaskCanceledException) {} catch (FormatException) {} catch (RegexMatchTimeoutException) {}
-        return null;
-    }
-    bool SteamChartsPollDue(string appId) {
-        DateTime last;
-        if (SteamChartsPolls.TryGetValue(appId,out last) && DateTime.UtcNow-last < TimeSpan.FromSeconds(60)) return false;
-        SteamChartsPolls[appId] = DateTime.UtcNow; return true;
-    }
-    async Task RefreshColdWarCount() {
-        if (SteamChartsPollDue("1985810")) ColdWarPlayers = await FetchSteamChartsPlayers("1985810");
-    }
-    void UpdateColdWarBadge(Panel card) {
-        var badge = card.Controls.OfType<PlayerCountBadge>().FirstOrDefault(); if (badge == null) return;
-        if (ColdWarPlayers.HasValue && !Offline) badge.SetCount(ColdWarPlayers.Value,InterfaceCulture);
-        else badge.SetUnavailable();
-        badge.Location = new Point(11,10); badge.Visible = true;
-        NavigationHints.SetToolTip(badge,null);
-    }
 
     void AddPlayerBadges(Panel card,CatalogGame game) {
         card.Tag = game.Id;
-        if (game.ColdWar) {
+        if (game.CommunityNative) {
             card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"Live player count") {BackColor=Color.FromArgb(29,30,28)});
-            UpdateColdWarBadge(card); return;
+            UpdateCommunityClientBadge(card);return;
         }
+        if (game.Id == "tf2") {
+            card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"Live player count") {BackColor=Color.FromArgb(29,30,28)});
+            UpdateNorthstarBadge(card);return;
+        }
+        if (game.ColdWar) return;
         if (game.Id == "mw2019") {
             card.Controls.Add(new PlayerCountBadge(Color.FromArgb(63,198,92),"Live player count") {BackColor=Color.FromArgb(29,30,28)});
             card.Controls.Add(new PlayerCountBadge(Color.FromArgb(255,157,45),"In launcher") {BackColor=Color.FromArgb(29,30,28)});
@@ -106,7 +75,9 @@ partial class Launcher {
     }
 
     void UpdatePlayerBadges(Panel card) {
-        if (Equals(card.Tag,"cw")) {UpdateColdWarBadge(card);return;}
+        if (Equals(card.Tag,"halo2") || Equals(card.Tag,"bfbc2")) {UpdateCommunityClientBadge(card);return;}
+        if (Equals(card.Tag,"tf2")) {UpdateNorthstarBadge(card);return;}
+        if (Equals(card.Tag,"cw")) return;
         if (Equals(card.Tag,"mw2019")) {UpdateModernWarfareBadges(card);return;}
         if (Equals(card.Tag,"swbf2")) {UpdateKyberDiscordBadge(card);return;}
         if (Equals(card.Tag,"bfv")) {UpdateMarneVBadge(card);return;}
@@ -160,7 +131,9 @@ partial class Launcher {
             var marneVRefresh = RefreshPlayerFeed(RefreshMarneVCount);
             var kyberRefresh = RefreshPlayerFeed(RefreshKyberDiscordCount);
             var modernWarfareRefresh = RefreshPlayerFeed(RefreshModernWarfareCount);
-            var coldWarRefresh = RefreshPlayerFeed(RefreshColdWarCount);
+            var northstarRefresh = RefreshPlayerFeed(RefreshNorthstarCount);
+            var cartographerRefresh = RefreshPlayerFeed(()=>RefreshCommunityClientCount("halo2"));
+            var romeRefresh = RefreshPlayerFeed(()=>RefreshCommunityClientCount("bfbc2"));
             var results = await Task.WhenAll(FetchPublicCounts("servers","/v1/player-counts",true),
                 FetchPublicCounts("social","/v1/stats",false));
             if (results[0] != null) ServerCounts = results[0];
@@ -180,7 +153,9 @@ partial class Launcher {
             await marneVRefresh;
             await kyberRefresh;
             await modernWarfareRefresh;
-            await coldWarRefresh;
+            await northstarRefresh;
+            await cartographerRefresh;
+            await romeRefresh;
             RepaintPlayerCounts();
         } finally { FetchingPublicCounts = false; }
     }

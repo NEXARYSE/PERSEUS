@@ -54,6 +54,7 @@ partial class Launcher {
         var selected = ModGame;
         Pages.Controls.Add(HubHero(selected,games,delegate { ModGame = null; ModTab = 0; ShowPage(); },
             entry => { ModGame = entry; ModTab = 0; ShowPage(); }));
+        if(ShowAdditionalModResources(selected))return;
         if(UsesClientServerBrowser(selected)) {
             string client=selected.Id=="bf3"?"Venice Unleashed":selected.Id=="bf4"?"Warsaw Revamped":selected.Id=="swbf2"?"KYBER":selected.Id=="bfv"?"TONGA / DISPATCH":"MARNE / DISPATCH";
             string description=selected.Id=="swbf2"?"Manage mod collections in KYBER and download required mods when joining supported servers.":selected.Id=="bf3"?"Join modded VU servers to download their required mods automatically. Server owners can use the official mod setup guide."

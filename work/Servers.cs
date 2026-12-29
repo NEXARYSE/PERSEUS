@@ -21,9 +21,10 @@ partial class Launcher {
 
     CatalogGame ServerGame;
     static bool UsesClientServerBrowser(CatalogGame game) {
-        return game.Id=="mw2019" || game.Id=="swbf2" || game.Id=="bf3" || game.Id=="bf4" || game.Id=="bf1" || game.Id=="bfv" || game.BattleCat;
+        return game.CommunityNative || game.Id=="tf2" || game.Id=="mw2019" || game.Id=="swbf2" || game.Id=="bf3" || game.Id=="bf4" || game.Id=="bf1" || game.Id=="bfv" || game.BattleCat;
     }
-    static bool HasServerList(CatalogGame game) { return UsesClientServerBrowser(game) || game.Id != "bo4" && PublicGameIds.ContainsKey(game.Id); }
+    static bool HasServerList(CatalogGame game) { return true; }
+    static bool HasPublicServerFeed(CatalogGame game) { return UsesClientServerBrowser(game) || game.Id!="bo4" && PublicGameIds.ContainsKey(game.Id); }
 
     static bool IsNexaverseServer(string name) {
         string plain = System.Text.RegularExpressions.Regex.Replace(name ?? "",@"\^[0-9]","");
@@ -107,9 +108,10 @@ partial class Launcher {
             var badge=card.Controls.OfType<Label>().Single();
             long total;
             bool available=ServerTotals.TryGetValue((string)card.Tag,out total);
-            badge.Text=available?String.Format(InterfaceCulture,PartialServerTotals.Contains((string)card.Tag)?"{0:N0}+ servers":"{0:N0} servers",total):"Servers unavailable";
+            var game=LauncherCatalog.Single(entry=>entry.Id==(string)card.Tag);
+            badge.Text=available?String.Format(InterfaceCulture,PartialServerTotals.Contains((string)card.Tag)?"{0:N0}+ servers":"{0:N0} servers",total):HasPublicServerFeed(game)?"Servers unavailable":"No public server feed";
             badge.AccessibleName=badge.Text;
-            badge.BackColor=Accent;badge.ForeColor=Color.FromArgb(22,18,13);
+            badge.BackColor=available?Accent:Card;badge.ForeColor=available?Color.FromArgb(22,18,13):Muted;
             badge.Show();
         }
     }
@@ -150,11 +152,13 @@ partial class Launcher {
         if(FetchingServerTotals || RenderedPage!="Servers" || Offline || DateTime.UtcNow-LastServerTotalPoll<TimeSpan.FromSeconds(60))return;
         LastServerTotalPoll=DateTime.UtcNow;FetchingServerTotals=true;
         try {
-        await Task.WhenAll(LauncherCatalog.Where(HasServerList).Select(async game=> {
+        await Task.WhenAll(LauncherCatalog.Where(HasPublicServerFeed).Select(async game=> {
             await ServerTotalSlots.WaitAsync();
             try {
                 long count;
-                if(game.Id=="swbf2") count=await KyberServerCounts.Fetch();
+                if(game.Id=="halo2") count=(await FetchCartographerServers()).Count;
+                else if(game.Id=="bfbc2") {count=(await FetchBflistServers(game.Id)).Count;PartialServerTotals.Add(game.Id);}
+                else if(game.Id=="swbf2") count=await KyberServerCounts.Fetch();
                 else if(game.Id=="bf3") {await RefreshVeniceCount();if(VeniceCount==null || !VeniceCountLive)throw new FormatException();count=VeniceCount.Servers;}
                 else if(game.Id=="bf1" || game.Id=="bfv") count=ReadServiceServerTotal(await MarneCountClient.GetStringAsync(game.Id=="bf1"?MarneCountSource:MarneVCountSource),false);
                 else if(game.Id=="bf4") {
@@ -164,7 +168,8 @@ partial class Launcher {
                     var values=await Task.WhenAll(FetchBattleCatOnline(BattleCatStatusUrl,OfficialStatusPin),FetchBattleCatOnline(MalsStatusUrl,MalsStatusPin));
                     count=values.LongCount(value=>value);if(count==0)throw new FormatException();
                     if(count<values.Length)PartialServerTotals.Add(game.Id);else PartialServerTotals.Remove(game.Id);
-                } else if(game.Id=="mw2019") count=(await FetchModernWarfareServers()).Count;
+                } else if(game.Id=="tf2") count=(await FetchNorthstarServers()).Count;
+                else if(game.Id=="mw2019") count=(await FetchModernWarfareServers()).Count;
                 else {
                     var servers=game.WorldWarII?await FetchWorldWarIICommunityServers():ReadServerList(await PlayerCountsClient.GetStringAsync("https://servers.cbservers.dev/v1/servers?game="+PublicGameIds[game.Id]));
                     count=servers.Select(server=>server.Address).Distinct(StringComparer.OrdinalIgnoreCase).LongCount();
@@ -248,7 +253,14 @@ partial class Launcher {
         var games = LauncherCatalog.Where(HasServerList).ToArray();
         Pages.Controls.Add(HubHero(game,games,delegate { ServerGame = null; ShowPage(); },
             entry => { ServerGame = entry; ShowPage(); }));
+        if(sample==null && !HasPublicServerFeed(game)) {
+            var info=Box("No public server feed",game.Id=="cw"?"The regular T9 setup does not publish an online server list for PERSEUS. Local/private matches remain available through the game.":game.Id=="bo4"?"Project BO4 does not expose a supported public server feed for PERSEUS. Its native multiplayer options remain available after setup.":"This title currently has no supported public multiplayer server feed. A game installation is not required to browse feeds when one becomes available.");
+            info.Tag="Unsupported server feed";Pages.Controls.Add(info);return;
+        }
         if(game.Id=="mw2019") Pages.Controls.Add(Copy("Live CoD Reloaded servers. Open the client and select a server there to join.",9,Muted));
+        if(game.Id=="tf2") Pages.Controls.Add(Copy("Live Northstar servers. Open Northstar, sign in normally and select the server in its browser to join.",9,Muted));
+        if(game.Id=="halo2") Pages.Controls.Add(Copy("Public Cartographer sessions. Open Halo 2 and select the server after signing in normally.",9,Muted));
+        if(game.Id=="bfbc2" || game.Id=="bf3") Pages.Controls.Add(Copy("Public bflist listings have limited coverage; some servers may be missing. Open the native client to join.",9,Muted));
         var container = new Panel { Height = 620, Margin = Padding.Empty, Tag = "Server results" };
         var toolbar = new Panel { Dock = DockStyle.Top, Height = 49 };
         var filters = new FlowLayoutPanel { Height = 41, WrapContents = false, BackColor = Base };

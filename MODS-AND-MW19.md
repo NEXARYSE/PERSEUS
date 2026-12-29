@@ -1,5 +1,7 @@
 # Mods and Modern Warfare (2019) — 1.0.69
 
+For the 1.0.71 changes, see [COMMUNITY-CLIENTS.md](COMMUNITY-CLIENTS.md). Cold War's badge is removed and MW19 now uses CoD Reloaded server-player totals instead of SteamCharts. The descriptions below record the original 1.0.69 release.
+
 ## Behavior
 
 Modern Warfare (2019) now appears in Servers. The browser reads CoD Reloaded's actual ready sessions, deduplicates endpoints, and displays the reported map, mode, player count and capacity. Unknown values remain unknown. The source does not supply server names, regions or ping, so unnamed sessions use their endpoint. Refresh, searching and existing server filters apply. Open starts the configured MW19 client, where the player selects the server; direct native joining is not implemented. Library Live player count remains the separate SteamCharts feed.

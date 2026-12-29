@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.69";
+    public const string Version = "1.0.72";
 }
 
 public class LauncherData {
@@ -219,9 +219,10 @@ partial class Launcher : Form {
                 var covers = libraryGrid.Controls.OfType<WallpaperPanel>().ToArray();
                 Func<string,WallpaperPanel> coverById = id => covers.Single(cover => Equals(cover.Tag,id));
                 if (!covers.Select(cover => (string)cover.Tag).SequenceEqual(new[] {
-                    "cod1","coduo","cod2","cod4","waw","mw2r","mw2","bo1","bf3","mw3","bo2","bf4","ghosts","aw","bo3","bf1","iw","mwr","ww2","swbf2","bo4","bfv","hmw","mw2019","cw","xdefiant"
+                    "cod1","coduo","halo2","cod2","cod4","waw","mw2r","mw2","bfbc2","bo1","bf3","mw3","bo2","bf4","ghosts","aw","bo3","bf1","tf2","iw","mwr","ww2","swbf2","bo4","bfv","hmw","mw2019","cw","xdefiant"
                 }) || covers[0].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     coverById("bo2").Controls.OfType<PlayerCountBadge>().Count() != 2 ||
+                    coverById("cw").Controls.OfType<PlayerCountBadge>().Any() ||
                     !coverById("mw2019").Controls.OfType<Button>().First().Enabled ||
                     !coverById("cw").Controls.OfType<Button>().First().Enabled ||
                     coverById("cw").Controls.OfType<Button>().First().Text != probe.T("Setup") ||
@@ -251,12 +252,12 @@ partial class Launcher : Form {
                         .Select(component => component.Id).ToArray()) <= 0) Environment.Exit(102);
                 probe.ServerCounts = ReadPublicCounts("{\"games\":{\"cod2x\":{\"players\":464}}}",true);
                 probe.LauncherCounts = ReadPublicCounts("{\"launcher\":{\"cod2x\":1}}",false);
-                probe.UpdatePlayerBadges(covers[2]);
-                var counts = covers[2].Controls.OfType<PlayerCountBadge>().ToArray();
+                probe.UpdatePlayerBadges(coverById("cod2"));
+                var counts = coverById("cod2").Controls.OfType<PlayerCountBadge>().ToArray();
                 if (counts.Length != 2 || !counts[0].AccessibleName.EndsWith("464") ||
                     !counts[1].AccessibleName.EndsWith("1") || !counts[1].Visible) Environment.Exit(108);
                 probe.ServerCounts.Clear();
-                probe.UpdatePlayerBadges(covers[2]);
+                probe.UpdatePlayerBadges(coverById("cod2"));
                 if (counts[0].Visible || counts[1].Left != 11) Environment.Exit(111);
                 probe.LauncherCounts.Clear();
                 var parsedServers = ReadServerList("{\"servers\":[{\"id\":\"203.0.113.5:28960\",\"name\":\"Fixture\",\"mode\":\"mp\",\"players\":2,\"maxPlayers\":16},{\"id\":\"bad address\"}]}");
@@ -891,7 +892,7 @@ partial class Launcher : Form {
                 probe.ServerGame = null;
                 probe.ShowPage();
                 foreach (Control control in probe.Pages.Controls.Cast<Control>().ToArray()) control.Dispose();
-                foreach(var id in new[] {"bf3","bf4","bf1","bfv","xdefiant","swbf2","mw2019"}) {
+                foreach(var id in new[] {"bf3","bf4","bf1","bfv","xdefiant","swbf2","mw2019","tf2","halo2","bfbc2"}) {
                     var entry=LauncherCatalog.Single(game=>game.Id==id);
                     if(!HasServerList(entry) || !UsesClientServerBrowser(entry)) Environment.Exit(122);
                     probe.ShowServerList(entry,new List<ListedServer> {new ListedServer {Address="public-fixture",Name="Public browser fixture",Map="Map",Mode="Mode",Region="EU",Players=3,Capacity=64,Ping=-1}});

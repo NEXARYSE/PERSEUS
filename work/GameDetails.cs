@@ -9,7 +9,7 @@ using System.Windows.Forms;
 partial class Launcher {
     CatalogGame ModGame, DetailGame;
     Panel SidebarGames;
-    static readonly string[] CatalogModGames = {"cod1","coduo","cod2","cod4","waw","mw2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","mw2r","bf3","bf4","bf1","bfv","swbf2"};
+    static readonly string[] CatalogModGames = {"cod1","coduo","halo2","cod2","cod4","waw","mw2","bfbc2","bo1","mw3","bo2","ghosts","aw","bo3","iw","mwr","mw2r","bf3","bf4","bf1","bfv","swbf2","tf2","cw","ww2","bo4","hmw"};
 
     string ModsFolder(CatalogGame game) {
         string pluto = game.Id == "waw" ? "t4" : game.Id == "bo1" ? "t5" : game.Id == "bo2" ? "t6" : game.Id == "mw3" ? "iw5" : null;
@@ -68,13 +68,20 @@ partial class Launcher {
             Action("Back to Library",delegate { Page = "Library"; ShowPage(); }));
         actions.Margin = new Padding(0,0,0,12);
         Pages.Controls.Add(actions);
+        if(game.Id=="tf2") {
+            var update=Row(Action("Update / repair Northstar",delegate{StartCatalogDownload(game,CatalogFolder(game),new string[0],true);}));
+            update.Enabled=!Offline && CatalogDownload==null && Directory.Exists(CatalogFolder(game));Pages.Controls.Add(update);
+        }
+        if(game.CommunityNative) {
+            var update=Row(Action("Update / repair "+CommunityClientInstaller.Get(game.Id).Name,delegate{StartCatalogDownload(game,CatalogFolder(game),new string[0],true);}));
+            update.Enabled=!Offline && CatalogDownload==null && Directory.Exists(CatalogFolder(game));Pages.Controls.Add(update);
+        }
         var routes = new Panel { Height = 68, Margin = new Padding(0,3,0,20) };
         var server = Action(game.Id=="swbf2" ? "KYBER servers" : game.BattleCat ? "BattleCat servers" : game.Id == "bfv" ? "TONGA servers" : game.Id == "bf1" ? "MARNE servers" : game.Id == "bf4" ? "Warsaw servers" : game.Id == "bf3" ? "VU servers" : "Servers",delegate {
-            if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" || game.Id == "bfv" || game.Id == "swbf2") StartCatalogMode(game,0);
-            else { ServerGame = game; Page = "Servers"; ShowPage(); }
+            ServerGame = game; Page = "Servers"; ShowPage();
         });
         var mods = game.BattleCat ? BattleCatDiscordButton() : Action("Mods",delegate { ModGame = game; Page = "Mods"; ShowPage(); });
-        server.Enabled = game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv" || game.Id == "swbf2") ? CatalogReady(game) && !Offline : HasServerList(game);
+        server.Enabled = HasServerList(game);
         mods.Enabled = game.BattleCat ? !Offline : CatalogModGames.Contains(game.Id);
         server.AutoSize = mods.AutoSize = false;
         routes.Controls.AddRange(new Control[] {server,mods});

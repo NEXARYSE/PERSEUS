@@ -38,34 +38,40 @@ partial class Launcher {
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
         public bool BattleCat { get { return Id == "xdefiant"; } }
-        public bool DirectDownload { get { return !ColdWar && Id != "mw2019" && Id != "vanguard" && Id != "bf3" && Id != "bf4" && Id != "bf1" && Id != "bfv" && Id != "swbf2" && !BattleCat; } }
+        public bool CommunityNative { get { return Id == "halo2" || Id == "bfbc2"; } }
+        public bool DirectDownload { get { return !CommunityNative && !ColdWar && Id != "tf2" && Id != "mw2019" && Id != "vanguard" && Id != "bf3" && Id != "bf4" && Id != "bf1" && Id != "bfv" && Id != "swbf2" && !BattleCat; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
-                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "coduo" || Id == "mw2019" || Id == "vanguard" || Id == "bf3" || Id == "bf4" || Id == "bfv" || Id == "swbf2" || BattleCat ? ".png" : ".jpg"));
+                    : Id == "bo2" ? "BlackOpsIICover.jpg" : Id + (Id == "halo2" || Id == "coduo" || Id == "mw2019" || Id == "vanguard" || Id == "bf3" || Id == "bf4" || Id == "bfv" || Id == "swbf2" || BattleCat ? ".png" : ".jpg"));
                 return cover;
             }
         }
         public Bitmap Hero {
             get {
                 if (ColdWar) return null;
-                if (hero == null) hero = WallpaperPanel.LoadArtwork(Id + (Id == "bf1" ? ".hero.png" : ".hero.jpg"));
+                if (hero == null) hero = WallpaperPanel.LoadArtwork(Id + (Id == "halo2" || Id == "bf1" ? ".hero.png" : ".hero.jpg"));
                 return hero;
             }
         }
         public Bitmap Logo { get { return logo ?? (logo = WallpaperPanel.LoadOptionalArtwork(Id + ".logo.png")); } }
+        Bitmap featuredArtwork;
+        public Bitmap FeaturedArtwork { get { return Id=="halo2" ? (featuredArtwork ?? (featuredArtwork=WallpaperPanel.LoadArtwork("halo2.featured.jpg"))) : Hero; } }
+        public Bitmap FeaturedLogo { get { return Id=="halo2" ? null : Logo; } }
         public Bitmap SidebarIcon { get { return sidebarIcon ?? (sidebarIcon = WallpaperPanel.LoadOptionalArtwork(Id + ".icon.png")); } }
     }
 
     static readonly CatalogGame[] LauncherCatalog = {
         new CatalogGame("cod1","Call of Duty","CoDSP.exe|CoDMP.exe","cod1",defaultArguments:"+set com_hunkmegs 512 +set r_lodbias -1000"),
         new CatalogGame("coduo","United Offensive","CoDUOSP.exe|CoDUOMP.exe","coduo"),
+        new CatalogGame("halo2","Halo 2","halo2.exe","Project Cartographer"),
         new CatalogGame("cod2","Call of Duty 2","CoD2SP_s.exe|CoD2MP_s.exe","cod2x"),
         new CatalogGame("cod4","Call of Duty 4: Modern Warfare","iw3sp.exe|iw3mp.exe","iw3x|iw3sp-mod","iw3sp_mod.exe|iw3mp.exe"),
         new CatalogGame("waw","World at War","CoDWaW.exe|CoDWaWmp.exe|CoDWaW.exe","alt-launchers","plutonium.exe|plutonium.exe|plutonium.exe"),
         new CatalogGame("mw2r","Modern Warfare 2 Campaign Remastered","MW2CR.exe","h2-mod","h2-mod.exe",
             defaultArguments:"-singleplayer +set cg_auto_update 0"),
         new CatalogGame("mw2","Modern Warfare 2","iw4sp.exe|iw4mp.exe","iw4x","alterware-launcher.exe|iw4x.exe"),
+        new CatalogGame("bfbc2","Battlefield: Bad Company 2","BFBC2Game.exe","Project Rome"),
         new CatalogGame("bo1","Black Ops","BlackOps.exe|BlackOpsMP.exe|BlackOps.exe","alt-launchers","plutonium.exe|plutonium.exe|plutonium.exe"),
         new CatalogGame("bf3","Battlefield 3","bf3.exe"),
         new CatalogGame("mw3","Modern Warfare 3","iw5sp.exe|iw5mp.exe","alt-launchers","alterware-launcher.exe|plutonium.exe"),
@@ -78,6 +84,7 @@ partial class Launcher {
             "-singleplayer|-multiplayer|-zombies|-survival","-noupdate"),
         new CatalogGame("bo3","Black Ops III","BlackOps3.exe|BlackOps3.exe|BlackOps3.exe","boiii","boiii.exe|boiii.exe|boiii.exe"),
         new CatalogGame("bf1","Battlefield 1","bf1.exe"),
+        new CatalogGame("tf2","Titanfall 2","Titanfall2.exe","Northstar","NorthstarLauncher.exe"),
         new CatalogGame("iw","Infinite Warfare","iw7_ship.exe|iw7_ship.exe|iw7_ship.exe","iw7-mod",
             "iw7-mod.exe|iw7-mod.exe|iw7-mod.exe","sp|base|base",defaultArguments:"-noupdate"),
         new CatalogGame("mwr","Modern Warfare Remastered","h1_sp64_ship.exe|h1_mp64_ship.exe","h1-mod",
@@ -129,6 +136,8 @@ partial class Launcher {
 
     bool CatalogModeReady(CatalogGame game,int mode) {
         if (game.ColdWar) return LinkedGame;
+        if (game.CommunityNative) return CommunityClientInstaller.Ready(game.Id,CatalogFolder(game));
+        if (game.Id == "tf2") return NorthstarInstaller.Ready(CatalogFolder(game));
         if (game.BattleCat) return BattleCatInstaller.Ready(CatalogFolder(game));
         if (game.Id == "bf3") return VeniceUnleashedInstaller.Ready(CatalogFolder(game));
         if (game.Id == "mw2019") return ModernWarfareReloaded.Ready(CatalogFolder(game));
@@ -154,13 +163,13 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        return ready ? "Play" : game.ColdWar || game.Id == "swbf2" || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat || game.Id == "mw2019" ? "Install" : "COMING SOON";
+        return ready ? "Play" : game.CommunityNative || game.ColdWar || game.Id == "tf2" || game.Id == "swbf2" || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat || game.Id == "mw2019" ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = game.ColdWar || game.Id == "mw2019" || game.Id == "swbf2" || game.Id == "bfv" || ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
+        button.Enabled = game.CommunityNative || game.ColdWar || game.Id == "tf2" || game.Id == "mw2019" || game.Id == "swbf2" || game.Id == "bfv" || ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -202,6 +211,8 @@ partial class Launcher {
     }
 
     async void StartCatalogMode(CatalogGame game,int mode,bool clientVerified = false) {
+        if (game.CommunityNative) {StartCommunityClient(game);return;}
+        if (game.Id == "tf2") {StartNorthstar(game);return;}
         if (game.Id == "bf3") {StartVenice(game);return;}
         if (game.Id == "mw2019") {StartModernWarfareReloaded(game);return;}
         if (game.Id == "swbf2") {StartKyber(game);return;}
@@ -429,6 +440,8 @@ partial class Launcher {
         }
     }
     void ShowCatalogSetup(CatalogGame game) {
+        if (game.CommunityNative) {ShowCommunitySetup(game);return;}
+        if (game.Id == "tf2") {ShowNorthstarSetup(game);return;}
 
         if (game.ColdWar) { ShowColdWarSetup(game); return; }
         if (game.Id == "bf3") {ShowVeniceSetup(game);return;}
@@ -728,10 +741,12 @@ partial class Launcher {
                         CatalogDownloadStatus.Text = String.Format(InterfaceCulture,"{0}  ·  {1:N0}/{2:N0}  ·  {3} / {4}  ·  {5}/s  ·  {6}",
                             game.Title,value.ReadyFiles,value.TotalFiles,TransferSize(value.ReadyBytes),TransferSize(value.TotalBytes),
                             TransferSize(speed),value.Path);
-                        if (game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" || game.Id == "bfv" || game.Id == "mw2019") CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
+                        if (game.CommunityNative || game.BattleCat || game.Id == "tf2" || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1" || game.Id == "bfv" || game.Id == "mw2019") CatalogDownloadStatus.Text = game.Title + "  ·  " + value.Path;
                     });
                     try {
-                        if (game.Id == "mw2019") await ModernWarfareInstaller.Install(destination,progress,transfer.Token);
+                        if (game.CommunityNative) await CommunityClientInstaller.Install(game.Id,destination,progress,transfer.Token);
+                        else if (game.Id == "tf2") await NorthstarInstaller.Install(destination,progress,transfer.Token);
+                        else if (game.Id == "mw2019") await ModernWarfareInstaller.Install(destination,progress,transfer.Token);
                         else if (game.Id == "swbf2") await KyberInstaller.Install(destination,progress,transfer.Token);
                         else if (game.Id == "bf1" || game.Id == "bfv") await MarneInstaller.Install(destination,progress,transfer.Token,game.Id);
                         else if (game.Id == "bf4") await WarsawRevampedInstaller.Install(destination,progress,transfer.Token);
@@ -906,6 +921,8 @@ partial class Launcher {
         switch(game.Id) {
             case "cod1": return "CoDExtended";
             case "coduo": return "CoD: United Offensive";
+            case "halo2": return "Project Cartographer";
+            case "bfbc2": return "Project Rome";
             case "cod2": return "CoD2x";
             case "cod4": return "CoD4x / IW3SP-Mod";
             case "waw": return "Plutonium T4";
@@ -920,6 +937,7 @@ partial class Launcher {
             case "aw": return "S1x";
             case "bo3": return "BOIII";
             case "bf1": return "MARNE / DISPATCH";
+            case "tf2": return "Northstar";
             case "bfv": return "TONGA / DISPATCH";
             case "iw": return "IW7-Mod";
             case "mwr": return "H1-Mod";
@@ -989,12 +1007,12 @@ partial class Launcher {
 
     void ShowLaunch() {
         var game = LauncherCatalog[FeaturedGame];
-        var banner = new WallpaperPanel(game.Hero);
+        var banner = new WallpaperPanel(game.FeaturedArtwork);
         banner.Height = 380;
         banner.Margin = new Padding(0,0,0,23);
         banner.Showcase = true;
         var kicker = Copy(T("Featured").ToUpperInvariant(),10,Accent,true);
-        var title = new PictureBox { Image = game.Logo, SizeMode = PictureBoxSizeMode.Zoom,
+        var title = new PictureBox { Image = game.FeaturedLogo, SizeMode = PictureBoxSizeMode.Zoom,
             AccessibleName = game.Title, BackColor = Color.Transparent, Location = new Point(36,116), Size = new Size(420,126) };
         var textTitle = Copy(game.Title,26,Color.White,true);
         textTitle.BackColor = Color.Transparent;
@@ -1025,8 +1043,8 @@ partial class Launcher {
         Action<int> selectSlide = index => {
             FeaturedGame = index;
             var selected = LauncherCatalog[index];
-            banner.SetArtwork(selected.Hero);
-            title.Image = selected.Logo;
+            banner.SetArtwork(selected.FeaturedArtwork);
+            title.Image = selected.FeaturedLogo;
             title.AccessibleName = selected.Title;
             textTitle.Text = selected.Title;
             fitLogo();
@@ -1120,6 +1138,8 @@ partial class Launcher {
         switch (game.Id) {
             case "cod1": return "Play the original Call of Duty through American, British, and Soviet campaigns, or browse classic multiplayer servers.";
             case "coduo": return "Expand the original Call of Duty with new World War II campaigns and vehicle-based multiplayer.";
+            case "halo2": return "Return as the Master Chief and Arbiter, then join Halo 2 community multiplayer and custom maps with Project Cartographer.";
+            case "bfbc2": return "Join explosive squad battles with destructible environments and classic Bad Company 2 multiplayer through Project Rome.";
             case "cod2": return "Follow American, British, and Soviet soldiers through World War II, then join classic multiplayer with CoD2x.";
             case "cod4": return "Play the Modern Warfare campaign with IW3SP-Mod or join multiplayer servers with IW3x.";
             case "waw": return "Fight across the Pacific and Eastern Front, then play multiplayer or the original Zombies with Plutonium.";
@@ -1141,6 +1161,7 @@ partial class Launcher {
             case "swbf2": return "Fight across all three STAR WARS eras in the campaign, or join large-scale multiplayer battles.";
             case "bfv": return "Fight across World War II with large-scale battles, iconic vehicles, and squad-based multiplayer.";
             case "bf1": return "Fight across World War I in the campaign, or join community multiplayer through MARNE.";
+            case "tf2": return "Master fast-paced Pilot combat and powerful Titans on Titanfall 2 community servers with Northstar.";
             case "bf4": return "Play Battlefield 4 on community servers through Warsaw Revamped, with support for custom mods and AI soldiers.";
             case "bf3": return "Play the campaign, then fight across large-scale multiplayer maps with infantry, vehicles, and aircraft.";
             case "xdefiant": return "Play fast-paced, faction-based multiplayer on community servers with BattleCat.";

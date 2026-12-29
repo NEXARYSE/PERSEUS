@@ -11,6 +11,7 @@ partial class Launcher {
     const string ModernWarfareServerFeed="http://194.156.89.66:27128/v1/server";
     long? ModernWarfarePlayers;
     bool ModernWarfareCountLive;
+    DateTime ModernWarfarePlayersAt;
     static int ModernWarfareSlotCount(Dictionary<string,object> row,string key) {
         object value;if(!row.TryGetValue(key,out value) || !(value is int || value is long))throw new FormatException("Invalid MW2019 player slots.");
         long count=Convert.ToInt64(value);if(count<0 || count>Int32.MaxValue)throw new FormatException("Invalid MW2019 player slots.");return (int)count;
@@ -19,7 +20,8 @@ partial class Launcher {
         var root=new JavaScriptSerializer{MaxJsonLength=1048576}.DeserializeObject(json) as Dictionary<string,object>;
         object values;if(root==null || !root.TryGetValue("host_list",out values) || !(values is object[]))throw new FormatException("MW2019 host list is missing.");
         var result=new List<ListedServer>();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach(var row in ((object[])values).OfType<Dictionary<string,object>>()) {
+        foreach(var value in (object[])values) {
+            var row=ServerObject(value);
             object ready;if(!row.TryGetValue("ready",out ready) || !(ready is bool))throw new FormatException("Invalid MW2019 session state.");
             if(!(bool)ready)continue;
             string endpoint=ServerText(row,"endpoint");var parts=endpoint.Split(':');System.Net.IPAddress ip;int port;
@@ -45,26 +47,21 @@ partial class Launcher {
         }
     }
     static long ReadModernWarfarePlayers(string json) {
-        var root=new JavaScriptSerializer {MaxJsonLength=1048576}.DeserializeObject(json) as Dictionary<string,object>;
-        object rows;if(root==null || !root.TryGetValue("host_list",out rows) || !(rows is object[]))throw new FormatException("MW2019 host list missing.");
-        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);long players=0;
-        foreach(var row in ((object[])rows).OfType<Dictionary<string,object>>()) {
-            object ready,count,address;
-            if(!row.TryGetValue("ready",out ready) || !(ready is bool))throw new FormatException("Invalid MW2019 server state.");
-            if(!(bool)ready)continue;
-            if(!row.TryGetValue("endpoint",out address) || !(address is string) || String.IsNullOrWhiteSpace((string)address))throw new FormatException("Invalid MW2019 endpoint.");
-            if(!row.TryGetValue("players",out count))throw new FormatException("MW2019 player total missing.");
-            long value=VeniceNumber(count);if(seen.Add((string)address))players=checked(players+value);
-        }return players;
+        return ModernWarfarePlayerTotal(ReadModernWarfareServers(json));
+    }
+    static long ModernWarfarePlayerTotal(List<ListedServer> servers) {
+        if(servers.Any(server=>server.PlayersUnknown))throw new FormatException("CoD Reloaded did not report all player counts.");
+        return servers.Sum(server=>(long)server.Players);
     }
     async Task RefreshModernWarfareCount() {
-        if (!SteamChartsPollDue("2000950")) return;
-        ModernWarfarePlayers=await FetchSteamChartsPlayers("2000950");
-        ModernWarfareCountLive=ModernWarfarePlayers.HasValue;
+        try {
+            ModernWarfarePlayers=ModernWarfarePlayerTotal(await FetchModernWarfareServers());
+            ModernWarfareCountLive=true;ModernWarfarePlayersAt=DateTime.UtcNow;
+        }catch {ModernWarfarePlayers=null;ModernWarfareCountLive=false;throw;}
     }
     void UpdateModernWarfareBadges(Panel card) {
         var badges=card.Controls.OfType<PlayerCountBadge>().ToArray();if(badges.Length!=2)return;
-        if (!Offline && ModernWarfareCountLive && ModernWarfarePlayers.HasValue) badges[0].SetCount(ModernWarfarePlayers.Value,InterfaceCulture);
+        if (!Offline && ModernWarfareCountLive && ModernWarfarePlayers.HasValue && DateTime.UtcNow-ModernWarfarePlayersAt<TimeSpan.FromSeconds(90)) badges[0].SetCount(ModernWarfarePlayers.Value,InterfaceCulture);
         else badges[0].SetUnavailable();
         long launcher;bool launcherAvailable=!Offline && LauncherCounts.TryGetValue("mw2019",out launcher);
         if(launcherAvailable)badges[1].SetCount(LauncherCounts["mw2019"],InterfaceCulture);
