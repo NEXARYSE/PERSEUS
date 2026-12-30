@@ -166,13 +166,14 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
+        if(game.Id=="mw2023")return "Setup";
         return ready ? "Play" : game.CommunityNative || game.ColdWar || game.Id == "tf2" || game.Id == "swbf2" || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat || game.Id == "mw2019" ? "Install" : "COMING SOON";
     }
 
     void UpdateCatalogAction(Button button,CatalogGame game) {
         bool ready = CatalogReady(game);
         button.Text = T(CatalogActionLabel(game,ready));
-        button.Enabled = game.CommunityNative || game.ColdWar || game.Id == "tf2" || game.Id == "mw2019" || game.Id == "swbf2" || game.Id == "bfv" || ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
+        button.Enabled = game.Id=="mw2023" || game.CommunityNative || game.ColdWar || game.Id == "tf2" || game.Id == "mw2019" || game.Id == "swbf2" || game.Id == "bfv" || ready || game.DirectDownload || game.Horizon || game.WorldWarII || game.BattleCat || game.Id == "bf3" || game.Id == "bf4" || game.Id == "bf1";
         ((LauncherButton)button).Primary = button.Enabled;
         button.BackColor = button.Enabled ? Accent : Color.FromArgb(49,49,49);
         button.ForeColor = button.Enabled ? (Tactical ? Base : Color.White) : Color.Gainsboro;
@@ -180,6 +181,7 @@ partial class Launcher {
     }
 
     void CatalogActivate(CatalogGame game) {
+        if(game.Id=="mw2023"){ShowMwiiiArchiveSetup(game);return;}
         if(game.ComingSoon)return;
 
         if (CatalogDownloadId == game.Id) return;
@@ -445,6 +447,7 @@ partial class Launcher {
         }
     }
     void ShowCatalogSetup(CatalogGame game) {
+        if(game.Id=="mw2023"){ShowMwiiiArchiveSetup(game);return;}
         if(game.ComingSoon)return;
         if (game.CommunityNative) {ShowCommunitySetup(game);return;}
         if (game.Id == "tf2") {ShowNorthstarSetup(game);return;}
@@ -954,6 +957,7 @@ partial class Launcher {
             case "hmw": return "HorizonMW";
             case "xdefiant": return "BattleCat";
             case "cw": return "T9";
+            case "mw2023": return "Lumen";
             default: return "Coming soon";
         }
     }
@@ -964,7 +968,7 @@ partial class Launcher {
             var cover = LibraryCard(entry.Cover,entry.Title,CatalogActionLabel(entry,CatalogReady(entry)),Point.Empty,delegate { CatalogActivate(entry); });
             UpdateCatalogAction(cover.Controls.OfType<Button>().Single(),entry);
             bool ready = CatalogReady(entry);
-            if (ready) {
+            if (ready || entry.Id=="mw2023") {
                 cover.Cursor = Cursors.Hand;
                 cover.Click += delegate { OpenGamePage(entry); };
                 cover.Controls.OfType<Label>().Single().Click += delegate { OpenGamePage(entry); };
@@ -1163,7 +1167,7 @@ partial class Launcher {
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Experience intense modern combat, iconic multiplayer maps, and large-scale Warzone battles.";
-            case "mw2023": return "Modern Warfare III (2023) support is coming soon to PERSEUS. Installation and play are not available yet.";
+            case "mw2023": return "Prepare Modern Warfare III (2023) with Lumen. Download the game through the supplied GoFile page, then let PERSEUS extract both archives into your chosen game folder. Radmin VPN is required for the LAN workflow. Game launching and multiplayer are not verified by this setup.";
             case "vanguard": return "Fight across World War II in the campaign, then play Multiplayer or Zombies.";
             case "swbf2": return "Fight across all three STAR WARS eras in the campaign, or join large-scale multiplayer battles.";
             case "bfv": return "Fight across World War II with large-scale battles, iconic vehicles, and squad-based multiplayer.";

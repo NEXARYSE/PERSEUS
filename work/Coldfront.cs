@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.75";
+    public const string Version = "1.0.76";
 }
 
 public class LauncherData {
@@ -263,13 +263,13 @@ partial class Launcher : Form {
                 var mwiii=LauncherCatalog.Single(game=>game.Id=="mw2023");
                 var mwiiiCard=coverById("mw2023");
                 var mwiiiAction=mwiiiCard.Controls.OfType<LauncherButton>().Single();
-                if(!mwiii.ComingSoon || mwiii.DirectDownload || probe.CatalogReady(mwiii) || mwiiiAction.Enabled ||
-                    mwiiiAction.Text!=probe.T("COMING SOON") || mwiiiCard.Controls.OfType<PlayerCountBadge>().Any() || HasPublicServerFeed(mwiii) ||
+                if(!mwiii.ComingSoon || mwiii.DirectDownload || probe.CatalogReady(mwiii) || !mwiiiAction.Enabled ||
+                    mwiiiAction.Text!=probe.T("Setup") || mwiiiCard.Cursor!=Cursors.Hand || CatalogClientLabel(mwiii)!="Lumen" || mwiiiCard.Controls.OfType<PlayerCountBadge>().Any() || HasPublicServerFeed(mwiii) ||
                     mwiii.Logo==null || mwiii.Hero==null || LauncherCatalog.Single(game=>game.Id=="mw3").ComingSoon)
-                    throw new InvalidOperationException("MWIII 2023 must remain a distinct coming-soon entry with no install, play, count or server feed.");
+                    throw new InvalidOperationException("MWIII 2023 must expose archive setup and Lumen without claiming game-launch readiness, player counts, or a public feed.");
                 using(var comingShot=new Bitmap(mwiiiCard.Width,mwiiiCard.Height)) {
                     mwiiiCard.DrawToBitmap(comingShot,new Rectangle(Point.Empty,comingShot.Size));
-                    comingShot.Save(Path.Combine(Folder,"mw2023-coming-soon.png"));
+                    comingShot.Save(Path.Combine(Folder,"mw2023-archive-setup.png"));
                 }
                 probe.ServerCounts["s2x"]=0;
                 probe.LauncherCounts["s2x"]=2;
