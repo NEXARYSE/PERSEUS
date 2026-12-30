@@ -37,6 +37,25 @@ try {
   [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Call,$show)
  )
  foreach($op in $ops){$il.InsertBefore($ret,$op)}
+ # Keep a background native update from discarding this UI-only startup route.
+ # Normal launches, manual update controls and update confirmation stay original.
+ $shown=@($type.Methods|Where-Object {$_.Name -eq 'OnLauncherShown' -and $_.Parameters.Count -eq 1})
+ $report=@($type.Methods|Where-Object {$_.Name -eq 'ReportLauncherVersion' -and $_.Parameters.Count -eq 0})
+ if($shown.Count -ne 1 -or $report.Count -ne 1){throw 'Unexpected native update startup structure'}
+ $shown=$shown[0];$originalEntry=$shown.Body.Instructions[0];$il=$shown.Body.GetILProcessor()
+ $guard=@(
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Ldarg_1),
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Brfalse,$originalEntry),
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Ldarg_1),
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Ldstr,'--mw2019'),
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Call,$generic),
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0),
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Blt,$originalEntry),
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Call,$report[0]),
+  [Mono.Cecil.Cil.Instruction]::Create([Mono.Cecil.Cil.OpCodes]::Ret)
+ )
+ foreach($op in $guard){$il.InsertBefore($originalEntry,$op)}
  $source.Write([IO.Path]::GetFullPath($OutputPath))
 }finally{$source.Dispose()}
 $original=[Mono.Cecil.ModuleDefinition]::ReadModule($InputPath)
@@ -47,6 +66,7 @@ try {
   $other=$b.Methods|Where-Object FullName -eq $method.FullName
   if([string]::Join("`n",@($method.Body.Instructions|ForEach-Object ToString)) -ne [string]::Join("`n",@($other.Body.Instructions|ForEach-Object ToString))){$method.FullName}
  })
- if($changed.Count -ne 1 -or $changed[0] -ne 'System.Void CodReloaded::.ctor(System.String[])'){throw 'Unexpected client method changes'}
+ $expected=@('System.Void CodReloaded::.ctor(System.String[])','System.Void CodReloaded::OnLauncherShown(System.String[])')
+ if($changed.Count -ne 2 -or @($changed|Where-Object {$_ -notin $expected}).Count){throw 'Unexpected client method changes'}
 }finally{$original.Dispose();$patched.Dispose()}
 [pscustomobject]@{Size=(Get-Item -LiteralPath $OutputPath).Length;Hash=(Get-FileHash -LiteralPath $OutputPath).Hash;Version=[Diagnostics.FileVersionInfo]::GetVersionInfo($OutputPath).FileVersion}

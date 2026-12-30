@@ -88,13 +88,18 @@ partial class Launcher {
         string serviceId;
         if (!PublicGameIds.TryGetValue((string)card.Tag,out serviceId)) return;
         long servers,launcher;
-        ServerCounts.TryGetValue(serviceId,out servers);
+        bool serverCountAvailable=ServerCounts.TryGetValue(serviceId,out servers);
         LauncherCounts.TryGetValue(serviceId,out launcher);
         var badges = card.Controls.OfType<PlayerCountBadge>().ToArray();
-        SetPlayerBadge(badges[0],servers);
+        if(serviceId=="s2x") {
+            if(!Offline && serverCountAvailable)badges[0].SetCount(servers,InterfaceCulture);
+            else badges[0].SetUnavailable();
+            badges[0].Visible=!Offline;
+            NavigationHints.SetToolTip(badges[0],badges[0].AccessibleName);
+        } else SetPlayerBadge(badges[0],servers);
         SetPlayerBadge(badges[1],launcher);
         badges[0].Location = new Point(11,10);
-        badges[1].Location = new Point(servers > 0 ? badges[0].Right + 3 : 11,10);
+        badges[1].Location = new Point(servers > 0 || serviceId=="s2x" ? badges[0].Right + 3 : 11,10);
     }
 
     void SetPlayerBadge(PlayerCountBadge badge,long count) {

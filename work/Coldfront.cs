@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.73";
+    public const string Version = "1.0.74";
 }
 
 public class LauncherData {
@@ -260,6 +260,23 @@ partial class Launcher : Form {
                 probe.UpdatePlayerBadges(coverById("cod2"));
                 if (counts[0].Visible || counts[1].Left != 11) Environment.Exit(111);
                 probe.LauncherCounts.Clear();
+                probe.ServerCounts["s2x"]=0;
+                probe.LauncherCounts["s2x"]=2;
+                var wwiiCard=coverById("ww2");
+                probe.UpdatePlayerBadges(wwiiCard);
+                var wwiiBadges=wwiiCard.Controls.OfType<PlayerCountBadge>().ToArray();
+                if(!wwiiBadges[0].Visible || !wwiiBadges[0].AccessibleName.EndsWith("0") ||
+                    !wwiiBadges[1].Visible || wwiiBadges[1].Left<=wwiiBadges[0].Right)
+                    throw new InvalidOperationException("WWII must display a verified zero with separate launcher-count spacing.");
+                using(var zeroShot=new Bitmap(wwiiCard.Width,wwiiCard.Height)) {
+                    wwiiCard.DrawToBitmap(zeroShot,new Rectangle(Point.Empty,zeroShot.Size));
+                    zeroShot.Save(Path.Combine(Folder,"ww2-zero-count.png"));
+                }
+                probe.ServerCounts.Remove("s2x");
+                probe.LauncherCounts.Remove("s2x");
+                probe.UpdatePlayerBadges(wwiiCard);
+                if(!wwiiBadges[0].Visible || !wwiiBadges[0].AccessibleName.EndsWith("unavailable") || wwiiBadges[1].Visible)
+                    throw new InvalidOperationException("WWII must distinguish unavailable data from zero and hide an absent launcher count.");
                 var parsedServers = ReadServerList("{\"servers\":[{\"id\":\"203.0.113.5:28960\",\"name\":\"Fixture\",\"mode\":\"mp\",\"players\":2,\"maxPlayers\":16},{\"id\":\"bad address\"}]}");
                 if (parsedServers.Count != 1 || parsedServers[0].Players != 2 || parsedServers[0].Mode != "MP") Environment.Exit(113);
                 var libraryTabs = probe.Pages.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<Button>().ToArray();
