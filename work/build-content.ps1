@@ -26,7 +26,7 @@ try {
 } finally { $zip.Dispose(); $stream.Dispose() }
 $manifest = [ordered]@{
     id=$packId
-    url='https://github.com/NEXARYSE/PERSEUS/releases/download/v1.0.74/PERSEUS-content.zip'
+    url='https://github.com/NEXARYSE/PERSEUS/releases/download/v1.0.75/PERSEUS-content.zip'
     size=(Get-Item -LiteralPath $archivePath).Length
     sha256=(Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
     files=$packRows

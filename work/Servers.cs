@@ -199,10 +199,11 @@ partial class Launcher {
         pick.FlatStyle = FlatStyle.Flat;
         pick.SelectedIndexChanged += delegate { select(games[pick.SelectedIndex]); };
         bool ready = CatalogReady(game);
-        var action = HubChip(ready ? "Play" : "Setup",delegate {
+        var action = HubChip(game.ComingSoon ? "COMING SOON" : ready ? "Play" : "Setup",delegate {
             if (CatalogReady(game)) CatalogActivate(game);
             else ShowCatalogSetup(game);
         },72,true);
+        if(game.ComingSoon)action.Enabled=false;
         var gamePage = HubChip("Game page",delegate { OpenGamePage(game); },104);
         hero.Controls.AddRange(new Control[] {returnButton,pick,action,gamePage});
         hero.Resize += delegate {
@@ -254,7 +255,7 @@ partial class Launcher {
         Pages.Controls.Add(HubHero(game,games,delegate { ServerGame = null; ShowPage(); },
             entry => { ServerGame = entry; ShowPage(); }));
         if(sample==null && !HasPublicServerFeed(game)) {
-            var info=Box("No public server feed",game.Id=="cw"?"The regular T9 setup does not publish an online server list for PERSEUS. Local/private matches remain available through the game.":game.Id=="bo4"?"Project BO4 does not expose a supported public server feed for PERSEUS. Its native multiplayer options remain available after setup.":"This title currently has no supported public multiplayer server feed. A game installation is not required to browse feeds when one becomes available.");
+            var info=Box(game.ComingSoon?"Coming soon":"No public server feed",game.ComingSoon?"Modern Warfare III (2023) support is coming soon. No public server list is connected yet.":game.Id=="cw"?"The regular T9 setup does not publish an online server list for PERSEUS. Local/private matches remain available through the game.":game.Id=="bo4"?"Project BO4 does not expose a supported public server feed for PERSEUS. Its native multiplayer options remain available after setup.":"This title currently has no supported public multiplayer server feed. A game installation is not required to browse feeds when one becomes available.");
             info.Tag="Unsupported server feed";Pages.Controls.Add(info);return;
         }
         if(game.Id=="mw2019") Pages.Controls.Add(Copy("Live CoD Reloaded servers. Open the client and select a server there to join.",9,Muted));

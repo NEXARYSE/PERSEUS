@@ -38,8 +38,9 @@ partial class Launcher {
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
         public bool BattleCat { get { return Id == "xdefiant"; } }
+        public bool ComingSoon { get { return Id == "mw2023"; } }
         public bool CommunityNative { get { return Id == "halo2" || Id == "bfbc2"; } }
-        public bool DirectDownload { get { return !CommunityNative && !ColdWar && Id != "tf2" && Id != "mw2019" && Id != "vanguard" && Id != "bf3" && Id != "bf4" && Id != "bf1" && Id != "bfv" && Id != "swbf2" && !BattleCat; } }
+        public bool DirectDownload { get { return !ComingSoon && !CommunityNative && !ColdWar && Id != "tf2" && Id != "mw2019" && Id != "vanguard" && Id != "bf3" && Id != "bf4" && Id != "bf1" && Id != "bfv" && Id != "swbf2" && !BattleCat; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
@@ -97,6 +98,7 @@ partial class Launcher {
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe",requiredComponents:"hmw"),
         new CatalogGame("mw2019","Modern Warfare (2019)",ModernWarfareReloaded.GameExecutable),
         new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe"),
+        new CatalogGame("mw2023","Modern Warfare III (2023)",""),
         new CatalogGame("xdefiant","XDefiant","XDefiant.exe","battlecat","BattleCatLauncher.exe")
     };
     static readonly string[] CatalogModes = { "Singleplayer","Multiplayer","Zombies","Survival" };
@@ -135,6 +137,7 @@ partial class Launcher {
     }
 
     bool CatalogModeReady(CatalogGame game,int mode) {
+        if(game.ComingSoon)return false;
         if (game.ColdWar) return LinkedGame;
         if (game.CommunityNative) return CommunityClientInstaller.Ready(game.Id,CatalogFolder(game));
         if (game.Id == "tf2") return NorthstarInstaller.Ready(CatalogFolder(game));
@@ -177,6 +180,7 @@ partial class Launcher {
     }
 
     void CatalogActivate(CatalogGame game) {
+        if(game.ComingSoon)return;
 
         if (CatalogDownloadId == game.Id) return;
         if (!CatalogReady(game)) { ShowCatalogSetup(game); return; }
@@ -211,6 +215,7 @@ partial class Launcher {
     }
 
     async void StartCatalogMode(CatalogGame game,int mode,bool clientVerified = false) {
+        if(game.ComingSoon)return;
         if (game.CommunityNative) {StartCommunityClient(game);return;}
         if (game.Id == "tf2") {StartNorthstar(game);return;}
         if (game.Id == "bf3") {StartVenice(game);return;}
@@ -440,6 +445,7 @@ partial class Launcher {
         }
     }
     void ShowCatalogSetup(CatalogGame game) {
+        if(game.ComingSoon)return;
         if (game.CommunityNative) {ShowCommunitySetup(game);return;}
         if (game.Id == "tf2") {ShowNorthstarSetup(game);return;}
 
@@ -1157,6 +1163,7 @@ partial class Launcher {
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Experience intense modern combat, iconic multiplayer maps, and large-scale Warzone battles.";
+            case "mw2023": return "Modern Warfare III (2023) support is coming soon to PERSEUS. Installation and play are not available yet.";
             case "vanguard": return "Fight across World War II in the campaign, then play Multiplayer or Zombies.";
             case "swbf2": return "Fight across all three STAR WARS eras in the campaign, or join large-scale multiplayer battles.";
             case "bfv": return "Fight across World War II with large-scale battles, iconic vehicles, and squad-based multiplayer.";

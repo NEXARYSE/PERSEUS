@@ -27,7 +27,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("PERSEUS")]
 
 static class LauncherBuild {
-    public const string Version = "1.0.74";
+    public const string Version = "1.0.75";
 }
 
 public class LauncherData {
@@ -219,7 +219,7 @@ partial class Launcher : Form {
                 var covers = libraryGrid.Controls.OfType<WallpaperPanel>().ToArray();
                 Func<string,WallpaperPanel> coverById = id => covers.Single(cover => Equals(cover.Tag,id));
                 if (!covers.Select(cover => (string)cover.Tag).SequenceEqual(new[] {
-                    "cod1","coduo","halo2","cod2","cod4","waw","mw2r","mw2","bfbc2","bo1","bf3","mw3","bo2","bf4","ghosts","aw","bo3","bf1","tf2","iw","mwr","ww2","swbf2","bo4","bfv","hmw","mw2019","cw","xdefiant"
+                    "cod1","coduo","halo2","cod2","cod4","waw","mw2r","mw2","bfbc2","bo1","bf3","mw3","bo2","bf4","ghosts","aw","bo3","bf1","tf2","iw","mwr","ww2","swbf2","bo4","bfv","hmw","mw2019","cw","mw2023","xdefiant"
                 }) || covers[0].Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     coverById("bo2").Controls.OfType<PlayerCountBadge>().Count() != 2 ||
                     coverById("cw").Controls.OfType<PlayerCountBadge>().Any() ||
@@ -260,6 +260,17 @@ partial class Launcher : Form {
                 probe.UpdatePlayerBadges(coverById("cod2"));
                 if (counts[0].Visible || counts[1].Left != 11) Environment.Exit(111);
                 probe.LauncherCounts.Clear();
+                var mwiii=LauncherCatalog.Single(game=>game.Id=="mw2023");
+                var mwiiiCard=coverById("mw2023");
+                var mwiiiAction=mwiiiCard.Controls.OfType<LauncherButton>().Single();
+                if(!mwiii.ComingSoon || mwiii.DirectDownload || probe.CatalogReady(mwiii) || mwiiiAction.Enabled ||
+                    mwiiiAction.Text!=probe.T("COMING SOON") || mwiiiCard.Controls.OfType<PlayerCountBadge>().Any() || HasPublicServerFeed(mwiii) ||
+                    mwiii.Logo==null || mwiii.Hero==null || LauncherCatalog.Single(game=>game.Id=="mw3").ComingSoon)
+                    throw new InvalidOperationException("MWIII 2023 must remain a distinct coming-soon entry with no install, play, count or server feed.");
+                using(var comingShot=new Bitmap(mwiiiCard.Width,mwiiiCard.Height)) {
+                    mwiiiCard.DrawToBitmap(comingShot,new Rectangle(Point.Empty,comingShot.Size));
+                    comingShot.Save(Path.Combine(Folder,"mw2023-coming-soon.png"));
+                }
                 probe.ServerCounts["s2x"]=0;
                 probe.LauncherCounts["s2x"]=2;
                 var wwiiCard=coverById("ww2");

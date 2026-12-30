@@ -64,7 +64,9 @@ partial class Launcher {
         hero.Controls.AddRange(new Control[] {logo,badge});
         Pages.Controls.Add(hero);
 
-        var actions = Row(Action(CatalogReady(game) ? "Play" : "Setup",delegate { CatalogActivate(game); },true),
+        var launch=Action(CatalogReady(game) ? "Play" : "Setup",delegate { CatalogActivate(game); },true);
+        if(game.ComingSoon)UpdateCatalogAction(launch,game);
+        var actions = Row(launch,
             Action("Back to Library",delegate { Page = "Library"; ShowPage(); }));
         actions.Margin = new Padding(0,0,0,12);
         Pages.Controls.Add(actions);
@@ -135,6 +137,7 @@ partial class Launcher {
         };
         buttons[0].Enabled = Directory.Exists(folder);
         buttons[1].Enabled = (game.BattleCat ? CatalogReady(game) : managed) && !Offline && CatalogDownload == null;
+        if(game.ComingSoon)for(int i=0;i<3;i++)buttons[i].Enabled=false;
         for (int i=0;i<buttons.Length;i++) {
             buttons[i].AutoSize = false;
             buttons[i].SetBounds(14,13+i*53,256,43);
