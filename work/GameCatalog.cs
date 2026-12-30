@@ -38,9 +38,9 @@ partial class Launcher {
         public bool Horizon { get { return Id == "hmw"; } }
         public bool WorldWarII { get { return Id == "ww2"; } }
         public bool BattleCat { get { return Id == "xdefiant"; } }
-        public bool ComingSoon { get { return Id == "mw2023"; } }
+        public bool ComingSoon { get { return Id == "mw2023" && String.IsNullOrWhiteSpace(Executables[0]); } }
         public bool CommunityNative { get { return Id == "halo2" || Id == "bfbc2"; } }
-        public bool DirectDownload { get { return !ComingSoon && !CommunityNative && !ColdWar && Id != "tf2" && Id != "mw2019" && Id != "vanguard" && Id != "bf3" && Id != "bf4" && Id != "bf1" && Id != "bfv" && Id != "swbf2" && !BattleCat; } }
+        public bool DirectDownload { get { return !ComingSoon && !CommunityNative && !ColdWar && Id != "mw2023" && Id != "tf2" && Id != "mw2019" && Id != "vanguard" && Id != "bf3" && Id != "bf4" && Id != "bf1" && Id != "bfv" && Id != "swbf2" && !BattleCat; } }
         public Bitmap Cover {
             get {
                 if (cover == null) cover = WallpaperPanel.LoadArtwork(ColdWar ? "ColdWarCover.png"
@@ -98,7 +98,7 @@ partial class Launcher {
         new CatalogGame("hmw","HorizonMW","hmw-mod.exe",requiredComponents:"hmw"),
         new CatalogGame("mw2019","Modern Warfare (2019)",ModernWarfareReloaded.GameExecutable),
         new CatalogGame("cw","Black Ops Cold War","BlackOpsColdWar.exe|BlackOpsColdWar.exe|BlackOpsColdWar.exe"),
-        new CatalogGame("mw2023","Modern Warfare III (2023)",""),
+        new CatalogGame("mw2023","Modern Warfare III (2023)",MwiiiClient.StartScript,"Lumen"),
         new CatalogGame("xdefiant","XDefiant","XDefiant.exe","battlecat","BattleCatLauncher.exe")
     };
     static readonly string[] CatalogModes = { "Singleplayer","Multiplayer","Zombies","Survival" };
@@ -137,6 +137,7 @@ partial class Launcher {
     }
 
     bool CatalogModeReady(CatalogGame game,int mode) {
+        if(game.Id=="mw2023")return mode==0 && MwiiiClient.Ready(CatalogFolder(game));
         if(game.ComingSoon)return false;
         if (game.ColdWar) return LinkedGame;
         if (game.CommunityNative) return CommunityClientInstaller.Ready(game.Id,CatalogFolder(game));
@@ -166,7 +167,7 @@ partial class Launcher {
     }
 
     string CatalogActionLabel(CatalogGame game,bool ready) {
-        if(game.Id=="mw2023")return "Setup";
+        if(game.Id=="mw2023")return ready ? "Play" : "Setup";
         return ready ? "Play" : game.CommunityNative || game.ColdWar || game.Id == "tf2" || game.Id == "swbf2" || game.Id == "bf3" || game.Id == "bf4" || (game.Id == "bf1" || game.Id == "bfv") ? "Setup" : game.DirectDownload || game.WorldWarII || game.BattleCat || game.Id == "mw2019" ? "Install" : "COMING SOON";
     }
 
@@ -181,7 +182,7 @@ partial class Launcher {
     }
 
     void CatalogActivate(CatalogGame game) {
-        if(game.Id=="mw2023"){ShowMwiiiArchiveSetup(game);return;}
+        if(game.Id=="mw2023"){if(CatalogReady(game))StartMwiiiClient(game);else ShowMwiiiArchiveSetup(game);return;}
         if(game.ComingSoon)return;
 
         if (CatalogDownloadId == game.Id) return;
@@ -217,6 +218,7 @@ partial class Launcher {
     }
 
     async void StartCatalogMode(CatalogGame game,int mode,bool clientVerified = false) {
+        if(game.Id=="mw2023"){StartMwiiiClient(game);return;}
         if(game.ComingSoon)return;
         if (game.CommunityNative) {StartCommunityClient(game);return;}
         if (game.Id == "tf2") {StartNorthstar(game);return;}
@@ -1167,7 +1169,7 @@ partial class Launcher {
             case "iw": return "Take the fight into space in the campaign, then play multiplayer or Zombies with IW7-Mod.";
             case "bo4": return "Play Multiplayer, Zombies, and Blackout through the Project BO4 community client.";
             case "mw2019": return "Experience intense modern combat, iconic multiplayer maps, and large-scale Warzone battles.";
-            case "mw2023": return "Prepare Modern Warfare III (2023) with Lumen. Download the game through the supplied GoFile page, then let PERSEUS extract both archives into your chosen game folder. Radmin VPN is required for the LAN workflow. Game launching and multiplayer are not verified by this setup.";
+            case "mw2023": return "Launch Modern Warfare III (2023) through your installed Lumen client. Link an existing installation or download the game from the supplied GoFile page and let PERSEUS extract the game and client. Radmin VPN is required for the LAN workflow; first-time network joining remains manual.";
             case "vanguard": return "Fight across World War II in the campaign, then play Multiplayer or Zombies.";
             case "swbf2": return "Fight across all three STAR WARS eras in the campaign, or join large-scale multiplayer battles.";
             case "bfv": return "Fight across World War II with large-scale battles, iconic vehicles, and squad-based multiplayer.";

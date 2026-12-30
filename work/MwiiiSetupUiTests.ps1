@@ -21,6 +21,15 @@ $catalog=$type.GetField('LauncherCatalog',$static).GetValue($null)
 $game=$catalog|Where-Object {$_.GetType().GetField('Id',$all).GetValue($_) -eq 'mw2023'}
 $label=$type.GetMethod('CatalogClientLabel',$static).Invoke($null,@($game.PSObject.BaseObject))
 if($label -ne 'Lumen'){throw 'MWIII client label must be Lumen without a package version'}
+$gameFixture=Join-Path $fixture 'Linked MWIII with spaces'
+New-Item -ItemType Directory -Path $gameFixture,(Join-Path $gameFixture 'main'),(Join-Path $gameFixture 'zone'),(Join-Path $gameFixture 'jupiter') -Force|Out-Null
+$clientType=$loaded.GetType('MwiiiClient',$true)
+foreach($name in $clientType.GetField('RequiredFiles',$static).GetValue($null)){[IO.File]::WriteAllText((Join-Path $gameFixture $name),'inert UI fixture; never executed')}
+$type.GetMethod('StoreGamePlacement',$instance).Invoke($probe,@($game.PSObject.BaseObject,[string]$gameFixture,$null))|Out-Null
+if(-not $type.GetMethod('CatalogReady',$instance).Invoke($probe,@($game.PSObject.BaseObject))){throw 'Linked complete MWIII fixture must be recognized as installed'}
+if($type.GetMethod('CatalogActionLabel',$instance).Invoke($probe,@($game.PSObject.BaseObject,$true)) -ne 'Play'){throw 'Installed MWIII must expose Play'}
+$reload=$type.GetConstructors($instance)[0].Invoke(@($true))
+try {if(-not $type.GetMethod('CatalogReady',$instance).Invoke($reload,@($game.PSObject.BaseObject))){throw 'Linked MWIII path did not persist after restart'}}finally{$reload.Dispose()}
 $script:uiError=$null;$script:verified=$false
 $timer=New-Object Windows.Forms.Timer
 $timer.Interval=200
@@ -37,7 +46,8 @@ $timer.Add_Tick({
         if(-not ($controls|Where-Object {$_.Text -eq 'Download the game (GoFile)'})){throw 'GoFile download action is missing'}
         if(-not ($controls|Where-Object {$_.Text -eq 'Extract downloaded game + Lumen'})){throw 'Game extraction action is missing'}
         if(-not ($controls|Where-Object {$_.Text -eq 'Add Lumen to an existing MWIII folder'})){throw 'Existing-install client action is missing'}
-        $note=$controls|Where-Object {$_.Text -like '1. Download*'}
+        if(-not ($controls|Where-Object {$_.Text -eq 'Link existing MWIII folder (no installation)'})){throw 'Link-only action is missing'}
+        $note=$controls|Where-Object {$_.Text -like 'Already have a working*'}
         $measured=[Windows.Forms.TextRenderer]::MeasureText($note.Text,$note.Font,(New-Object Drawing.Size($note.Width,10000)),[Windows.Forms.TextFormatFlags]::WordBreak)
         if($measured.Height -gt $note.Height){throw "Setup instructions clip ($($measured.Height) required, $($note.Height) available)"}
         $image=New-Object Drawing.Bitmap($dialog.ClientSize.Width,$dialog.ClientSize.Height)
@@ -51,7 +61,7 @@ try {
     $type.GetMethod('ShowMwiiiArchiveSetup',$instance).Invoke($probe,@($game.PSObject.BaseObject))|Out-Null
     if($script:uiError){throw $script:uiError}
     if(-not $script:verified){throw 'Setup dialog was not inspected'}
-    Write-Output 'PASS: Lumen label, download/extraction actions, existing-install action, and unclipped setup instructions'
+    Write-Output 'PASS: Lumen label, installed Play state, persistent game link, link-only action, extraction actions, and unclipped instructions'
     Write-Output "Evidence: $Evidence"
 }finally{
     $timer.Stop();$timer.Dispose();$probe.Dispose()

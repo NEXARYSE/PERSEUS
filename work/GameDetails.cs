@@ -72,6 +72,8 @@ partial class Launcher {
         Pages.Controls.Add(actions);
         if(game.Id=="mw2023") {
             Pages.Controls.Add(Row(Action("Required LAN setup: Radmin VPN",delegate { ShowMwiiiNetworkingSetup(); })));
+            Pages.Controls.Add(Row(Action("Link existing MWIII folder",delegate { LinkExistingMwiii(game); }),
+                Action("Manage installation",delegate { ShowMwiiiArchiveSetup(game); })));
         }
         if(game.Id=="tf2") {
             var update=Row(Action("Update / repair Northstar",delegate{StartCatalogDownload(game,CatalogFolder(game),new string[0],true);}));

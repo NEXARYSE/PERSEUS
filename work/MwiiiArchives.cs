@@ -158,15 +158,61 @@ static class MwiiiArchives {
     }
 }
 
+// Delegates to the user's existing launch script. No game files or launch
+// scripts are copied, patched, repaired, or rewritten on Play.
+static class MwiiiClient {
+    internal const string StartScript="_StartGame_Rel.bat";
+    internal static readonly string[] RequiredFiles={"cod23-cod.exe",StartScript,"XInput9_1_0.dll","bootstrapper.exe","bootstrap.data.bin","Randgrid.sys"};
+    internal static void Validate(string folder) {
+        if(String.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))throw new IOException("Link your existing MWIII game folder first.");
+        folder=Path.GetFullPath(folder);
+        if(File.Exists(Path.Combine(folder,MwiiiArchives.Pending)))throw new IOException("MWIII extraction is incomplete. Finish setup before playing.");
+        foreach(string name in RequiredFiles) {
+            string file=Path.Combine(folder,name);
+            if(!File.Exists(file) || new FileInfo(file).Length==0)throw new IOException("Lumen installation is incomplete: missing "+name+". Select the game root or finish setup.");
+        }
+        foreach(string name in new[]{"main","zone","jupiter"})
+            if(!Directory.Exists(Path.Combine(folder,name)))throw new IOException("The MWIII game root is missing its "+name+" folder.");
+    }
+    internal static bool Ready(string folder) {
+        try {Validate(folder);return true;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}catch(ArgumentException){return false;}
+    }
+    internal static ProcessStartInfo StartInfo(string folder) {
+        Validate(folder);folder=Path.GetFullPath(folder);
+        return new ProcessStartInfo(Path.Combine(folder,StartScript)) {UseShellExecute=true,WorkingDirectory=folder,WindowStyle=ProcessWindowStyle.Normal};
+    }
+}
+
 partial class Launcher {
+    void LinkExistingMwiii(CatalogGame game,Form owner=null) {
+        using(var picker=new FolderBrowserDialog {Description="Select your working MWIII root containing cod23-cod.exe and _StartGame_Rel.bat. Linking does not install or change game files.",ShowNewFolderButton=false,SelectedPath=CatalogFolder(game)}) {
+            if(picker.ShowDialog(owner??this)!=DialogResult.OK)return;
+            try {MwiiiClient.Validate(picker.SelectedPath);StoreGamePlacement(game,picker.SelectedPath,0);ShowPage();}
+            catch(Exception ex){Error("Could not link this MWIII installation.",ex);}
+        }
+    }
+    void StartMwiiiClient(CatalogGame game) {
+        try {
+            var start=MwiiiClient.StartInfo(CatalogFolder(game));
+            foreach(var process in Process.GetProcessesByName("cod23-cod"))using(process)
+                if(!process.HasExited)throw new IOException("MWIII is already running. Return to the game instead of starting a second instance.");
+            string vpn=RadminVpn.InstalledExecutable();
+            if(vpn==null) {ShowMwiiiNetworkingSetup();vpn=RadminVpn.InstalledExecutable();if(vpn==null)throw new IOException("Install Radmin VPN before using this MWIII LAN setup.");}
+            bool vpnRunning=false;
+            foreach(var process in Process.GetProcessesByName("RvRvpnGui"))using(process)if(!process.HasExited)vpnRunning=true;
+            if(!vpnRunning)OpenTarget(vpn);
+            Process.Start(start);
+            WriteLog("Requested Lumen launch using the installed startup script. Working directory: "+start.WorkingDirectory);
+        }catch(Exception ex){WriteLog("Lumen launch failed: "+ex.Message);Error("Could not start Lumen.",ex);}
+    }
     void ShowMwiiiArchiveSetup(CatalogGame game) {
         if(RadminVpn.InstalledExecutable()==null) {
             ShowMwiiiNetworkingSetup();
             if(RadminVpn.InstalledExecutable()==null) {Error("Radmin VPN must be installed before MWIII LAN setup can continue.",null);return;}
         }
-        using(var dialog=CatalogDialog("Setup Modern Warfare III (2023) · Lumen",600,455))
+        using(var dialog=CatalogDialog("Setup Modern Warfare III (2023) · Lumen",600,501))
         using(var cancel=new CancellationTokenSource()) {
-            var note=Copy("1. Download Modern Warfare III 1.21.rar from the supplied GoFile page in your browser.\n2. Select the completed archive below. PERSEUS extracts the game, then Lumen into its root.\n\nRadmin VPN is required. Join NEXAVERSE with the password supplied by your host. First-time network joining is manual.\n\nThis installs files only. No game, driver, or startup script is executed.",10,Muted);
+            var note=Copy("Already have a working Lumen installation? Use Link existing MWIII folder below. Linking does not reinstall or change game files.\n\nOtherwise, download the game from GoFile in your browser, then select the completed archive for automatic extraction.\n\nRadmin VPN is required. Join NEXAVERSE with the password supplied by your host. First-time network joining is manual. Play uses the installed Lumen startup script.",10,Muted);
             note.AutoSize=false;note.SetBounds(24,64,550,178);
             var download=Action("Download the game (GoFile)",delegate {try{OpenTarget(MwiiiArchives.GamePage);}catch(Exception ex){Error("Could not open GoFile.",ex);}},true);
             download.AutoSize=false;download.SetBounds(24,253,550,38);download.Enabled=!Offline;
@@ -174,9 +220,12 @@ partial class Launcher {
             extract.AutoSize=false;extract.SetBounds(24,299,550,38);
             var existing=Action("Add Lumen to an existing MWIII folder",delegate {});
             existing.AutoSize=false;existing.SetBounds(24,345,550,38);
+            bool linked=false;
+            var link=Action("Link existing MWIII folder (no installation)",delegate {LinkExistingMwiii(game,dialog);if(CatalogReady(game)){linked=true;dialog.DialogResult=DialogResult.OK;}});
+            link.AutoSize=false;link.SetBounds(24,391,550,38);
             var status=Copy("Choose a completed game download or your existing game folder.",9,Ink);
-            status.AutoSize=false;status.SetBounds(24,392,550,22);
-            var meter=new ProgressBar {Style=ProgressBarStyle.Continuous};meter.SetBounds(24,420,550,13);
+            status.AutoSize=false;status.SetBounds(24,438,550,22);
+            var meter=new ProgressBar {Style=ProgressBarStyle.Continuous};meter.SetBounds(24,466,550,13);
             bool busy=false;
             System.Action<bool> install=async delegate(bool fullGame) {
                 if(busy)return;
@@ -190,7 +239,7 @@ partial class Launcher {
                 if(Path.GetFullPath(folder).TrimEnd('\\').Equals(Path.GetPathRoot(folder).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)) {Error("Choose a dedicated game folder, not a drive root.",null);return;}
                 var token=cancel.Token;
                 try {
-                    busy=true;download.Enabled=extract.Enabled=existing.Enabled=false;
+                    busy=true;download.Enabled=extract.Enabled=existing.Enabled=link.Enabled=false;
                     meter.Style=ProgressBarStyle.Marquee;status.Text="Preparing the supplied Lumen package...";
                     string cache=Path.Combine(Folder,"downloads","mwiii");Directory.CreateDirectory(cache);
                     string client=Path.Combine(cache,"client-"+Guid.NewGuid().ToString("N")+".rar");
@@ -199,17 +248,18 @@ partial class Launcher {
                         var progress=new Progress<BlackOpsIIInstaller.InstallProgress>(value=>{if(!dialog.IsDisposed)status.Text=value.Path;});
                         await MwiiiArchives.Install(folder,archive,client,progress,token);
                         if(dialog.IsDisposed)return;
-                        StoreGamePlacement(game,folder,null);meter.Style=ProgressBarStyle.Continuous;meter.Value=100;
-                        status.Text="Installed files. Startup and multiplayer have not been verified.";
+                        StoreGamePlacement(game,folder,0);linked=true;meter.Style=ProgressBarStyle.Continuous;meter.Value=100;
+                        status.Text="Files installed. Close setup to use Play. Multiplayer is not verified.";
                         WriteLog("MWIII game/client archive extraction completed. No game or startup script was executed.");
                     } finally {if(File.Exists(client))File.Delete(client);}
                 } catch(OperationCanceledException) {if(!dialog.IsDisposed)status.Text="Extraction cancelled. Retry to finish; existing-file backups are retained.";}
                 catch(Exception ex) {WriteLog("MWIII archive setup failed: "+ex.Message);if(!dialog.IsDisposed){status.Text="Installation incomplete. "+ex.Message;Error("MWIII archive setup failed.",ex);}}
-                finally {busy=false;if(!dialog.IsDisposed){meter.Style=ProgressBarStyle.Continuous;download.Enabled=!Offline;extract.Enabled=existing.Enabled=true;}}
+                finally {busy=false;if(!dialog.IsDisposed){meter.Style=ProgressBarStyle.Continuous;download.Enabled=!Offline;extract.Enabled=existing.Enabled=link.Enabled=true;}}
             };
             extract.Click+=delegate {install(true);};existing.Click+=delegate {install(false);};
             dialog.FormClosing+=delegate {cancel.Cancel();};
-            dialog.Controls.AddRange(new Control[]{note,download,extract,existing,status,meter});dialog.ShowDialog(this);
+            dialog.Controls.AddRange(new Control[]{note,download,extract,existing,link,status,meter});dialog.ShowDialog(this);
+            if(linked && !IsDisposed)ShowPage();
         }
     }
 }
